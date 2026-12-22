@@ -1,0 +1,329 @@
+// PROTOTYPE - NOT FOR PRODUCTION
+// Question: 只靠走位、閃避和自動卦技，割草戰鬥好不好玩？過關時玩家看不看得懂「因為我這樣打，所以翻了這一爻、到了這個世界」？
+// Date: 2026-12-22
+// The 2D layer over the 3D view: HUD, trigram and hexagram glyphs (drawn from their line data,
+// never from a font), the level-up cards, the change-line screen and the menus.
+'use strict';
+
+const INK = '#1d1a2a', PAPER = '#f6f0e0', GOLD = '#e8c66a', WARN = '#ff5a3a';
+function panel(x, y, w, h, a = 0.62, c = '20,16,34') {
+  ctx.fillStyle = `rgba(${c},${a})`; roundRect(x, y, w, h, 10); ctx.fill();
+}
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function bar(x, y, w, h, k, fg, bg = 'rgba(255,255,255,0.15)') {
+  ctx.fillStyle = bg; ctx.fillRect(x, y, w, h); ctx.fillStyle = fg; ctx.fillRect(x, y, w * clamp(k, 0, 1), h);
+}
+// Lines drawn top to bottom; bits are bottom first. flip: index of a line being turned, k 0..1.
+function drawLines(x, y, w, bits, color, lh, gap, flip = -1, k = 0, glowLine = -1) {
+  const n = bits.length;
+  for (let i = 0; i < n; i++) {
+    const b = bits[n - 1 - i], li = n - 1 - i, yy = y + i * (lh + gap);
+    let c = color;
+    if (li === glowLine) { ctx.fillStyle = 'rgba(255,230,150,0.35)'; ctx.fillRect(x - 8, yy - 4, w + 16, lh + 8); c = '#fff2c0'; }
+    ctx.fillStyle = c;
+    let open = b ? 0 : 1; // 1 = broken
+    if (li === flip) open = b ? k : 1 - k; // the line opens or closes
+    const hole = w * 0.22 * open;
+    ctx.fillRect(x, yy, (w - hole) / 2, lh); ctx.fillRect(x + (w + hole) / 2, yy, (w - hole) / 2, lh);
+  }
+}
+function drawTrigram(cx, cy, size, key, color) {
+  const lh = size * 0.18, gap = size * 0.14, w = size;
+  drawLines(cx - w / 2, cy - (3 * lh + 2 * gap) / 2, w, TRIGRAMS[key].bits, color || TRIGRAMS[key].color, lh, gap);
+}
+function drawHexagram(cx, cy, size, bits, color, flip = -1, k = 0, glow = -1) {
+  const lh = size * 0.1, gap = size * 0.07, w = size;
+  drawLines(cx - w / 2, cy - (6 * lh + 5 * gap) / 2, w, bits, color, lh, gap, flip, k, glow);
+}
+function wrap(s, maxW, size) {
+  ctx.font = `${size}px ${FONT}`;
+  const out = []; let line = '';
+  for (const ch of s) {
+    if (ctx.measureText(line + ch).width > maxW && line) {
+      if ('，。、；：）」'.includes(ch)) { line += ch; out.push(line); line = ''; continue; }
+      out.push(line); line = ch;
+    } else line += ch;
+  }
+  if (line) out.push(line);
+  return out;
+}
+function para(s, x, y, maxW, size, color, lh = 1.45, align = 'left') {
+  const lines = wrap(s, maxW, size);
+  lines.forEach((l, i) => text(l, align === 'center' ? x + maxW / 2 : x, y + i * size * lh, size, color, align));
+  return y + lines.length * size * lh;
+}
+// Diamond pip for dodge charges (drawn, not a font symbol).
+function diamond(x, y, r, fill, stroke) {
+  ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.75, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r * 0.75, y); ctx.closePath();
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke(); }
+}
+function project(x, y, z) {
+  if (!R3 || R3.failed) return null;
+  const v = new THREE.Vector3(x, y, z).project(R3.camera);
+  if (v.z > 1) return null;
+  return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H };
+}
+const fmtTime = s => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
+// ---- In-play HUD --------------------------------------------------------------------------
+function drawHud() {
+  const p = state.player, U = UIS;
+  // XP along the top edge.
+  bar(0, 0, W, 6, state.xp / state.need, '#ffe08a', 'rgba(20,16,34,0.5)');
+  // Left: life, shield, dodges, level.
+  panel(12, 14, 300 * U, 104 * U);
+  text(`生命 ${Math.ceil(p.hp)}/${p.maxHp}`, 26, 32 * U, 17 * U, PAPER, 'left');
+  bar(26, 44 * U, 270 * U, 14 * U, p.hp / p.maxHp, p.hp / p.maxHp < 0.3 ? '#ff6a4a' : '#7ee08a');
+  if (p.shield > 0 || has('gen')) {
+    const cap = tune.genShieldCap + (br('gen_armor') ? 18 : 0);
+    bar(26, 60 * U, 270 * U * Math.min(1, cap / p.maxHp), 6 * U, p.shield / Math.max(1, cap), '#cbbca4', 'rgba(255,255,255,0.08)');
+  }
+  text('閃避', 26, 84 * U, 17 * U, PAPER, 'left');
+  for (let i = 0; i < tune.dodgeCharges; i++) {
+    const x = 80 * U + i * 26 * U, y = 84 * U, full = i < p.charges;
+    diamond(x, y, 10 * U, full ? '#9fe8ff' : null, full ? '#e8fbff' : 'rgba(255,255,255,0.4)');
+    if (i === p.charges) { const k = p.rech / tune.dodgeRecharge; ctx.save(); ctx.beginPath(); ctx.rect(x - 9 * U, y + 10 * U - 20 * U * k, 18 * U, 20 * U * k); ctx.clip(); diamond(x, y, 10 * U, 'rgba(159,232,255,0.45)'); ctx.restore(); }
+  }
+  text(`Lv ${state.level}`, 240 * U, 84 * U, 17 * U, GOLD, 'left');
+  if (state.lawOn) text('天行健', 26, 106 * U, 16 * U, '#ffe7a0', 'left');
+  // Centre: time or guardian.
+  if (state.phase === 'horde') {
+    panel(W / 2 - 90, 12, 180, 52 * U);
+    text(fmtTime(tune.stageTime - state.stageT), W / 2, 30 * U, 28 * U, PAPER);
+    text(`第 ${state.stage} 關 · 撐到守衛登場`, W / 2, 52 * U, 15 * U, '#d8d0e8');
+  } else {
+    const b = state.enemies.find(e => e.id === state.bossId);
+    panel(W / 2 - 230, 12, 460, 52 * U);
+    text(b ? '守衛 巡天者' : '守衛已倒下', W / 2, 28 * U, 19 * U, b ? '#ffd8a0' : '#b8f0c0');
+    bar(W / 2 - 210, 42 * U, 420, 12 * U, b ? b.hp / b.maxHp : 0, '#ff8a4a');
+  }
+  // Right: the current hexagram.
+  const hx = W - 108;
+  panel(W - 200, 14, 188, 118 * U);
+  drawHexagram(hx - 40, 64 * U, 44 * U, state.hex, PAPER);
+  text('本卦', hx + 30, 34 * U, 15 * U, '#c8c0d8');
+  text(hexName(state.hex), hx + 30, 60 * U, 18 * U, PAPER);
+  text(state.world.name, hx + 30, 86 * U, 15 * U, '#e8dcb0');
+  if (touchMode) { // pause button for touch
+    panel(W - 270, 16, 56, 56, 0.6);
+    ctx.fillStyle = PAPER; ctx.fillRect(W - 252, 30, 7, 28); ctx.fillRect(W - 238, 30, 7, 28);
+  }
+  // Bottom centre: the four trigram slots.
+  const n = tune.maxSlots, sw = 70 * U, gap = 10, x0 = W / 2 - (n * sw + (n - 1) * gap) / 2, y0 = H - sw - 14;
+  for (let i = 0; i < n; i++) {
+    const s = state.skills[i], x = x0 + i * (sw + gap);
+    panel(x, y0, sw, sw, 0.55);
+    if (!s) { ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2; roundRect(x + 6, y0 + 6, sw - 12, sw - 12, 8); ctx.stroke(); continue; }
+    const T = TRIGRAMS[s.key];
+    drawTrigram(x + sw / 2, y0 + sw * 0.36, sw * 0.5, s.key);
+    text(`${T.ch} ${s.lv}`, x + sw / 2, y0 + sw * 0.8, 16 * U, PAPER);
+    if (s.key !== 'xun' && s.cdMax) { // the cooldown sweeps closed
+      const k = clamp(s.cd / s.cdMax, 0, 1);
+      if (k > 0) { ctx.fillStyle = 'rgba(10,8,20,0.5)'; ctx.beginPath(); ctx.moveTo(x + sw / 2, y0 + sw / 2); ctx.arc(x + sw / 2, y0 + sw / 2, sw * 0.46, -Math.PI / 2, -Math.PI / 2 + k * TAU); ctx.closePath(); ctx.fill(); }
+    }
+    ctx.strokeStyle = T.color; ctx.lineWidth = 2; roundRect(x + 1, y0 + 1, sw - 2, sw - 2, 10); ctx.stroke();
+  }
+  // Opening banner: 世界名｜當地法則｜可行動作.
+  const bt = state.banner;
+  if (bt < 8) {
+    const a = bt < 7 ? 1 : 8 - bt;
+    ctx.globalAlpha = a;
+    const w = 1000;
+    panel(W / 2 - w / 2, 150, w, 96 * U, 0.72);
+    text(`${state.world.name}｜${hexName(state.hex)}`, W / 2, 176 * U, 24 * U, GOLD);
+    para(state.world.lawText, W / 2 - w / 2 + 30, 204 * U, w - 60, 17 * U, PAPER, 1.4, 'center');
+    text(touchMode ? state.world.touchAct : state.world.act, W / 2, 236 * U, 18 * U, '#bfe8ff');
+    if (state.stage > 1 && state.world.opening) text(`開場：${state.world.opening}`, W / 2, 262 * U, 16 * U, '#ffd0b0');
+    ctx.globalAlpha = 1;
+  } else {
+    text(state.world.lawText.split('：')[0], W / 2, 80 * U, 15 * U, '#e8dcb0');
+  }
+  // Toasts.
+  let ty = bt < 8 ? 300 * U : 130 * U;
+  for (const t of state.toasts) {
+    const a = Math.min(1, (t.dur - t.t) * 3);
+    ctx.globalAlpha = a;
+    const c = t.kind === 'link' ? '#e8c8ff' : t.kind === 'warn' ? '#ffb090' : t.kind === 'good' ? '#b8f0c8' : t.kind === 'law' ? '#bfe8ff' : PAPER;
+    const size = (t.kind === 'link' && t.dur > 3 ? 22 : 18) * U;
+    ctx.font = `${size}px ${FONT}`; const w = ctx.measureText(t.text).width + 34;
+    panel(W / 2 - w / 2, ty - size * 0.85, w, size * 1.7, 0.6);
+    text(t.text, W / 2, ty, size, c);
+    ty += size * 1.9; ctx.globalAlpha = 1;
+  }
+  // Crit numbers.
+  for (const f of state.fx) if (f.type === 'crit') {
+    const s = project(f.x, 2 + f.t * 2, f.z); if (!s) continue;
+    ctx.globalAlpha = 1 - f.t / f.dur; text(String(f.v), s.x, s.y, 18 * U, '#fff0a0'); ctx.globalAlpha = 1;
+  }
+  // Hurt and dodge flashes at the edges.
+  if (state.hurtFlash > 0) edgeGlow(`rgba(255,40,30,${0.45 * state.hurtFlash})`);
+  if (state.dodgeFlash > 0) edgeGlow(`rgba(160,230,255,${0.3 * state.dodgeFlash})`);
+  if (touchMode) drawTouch();
+}
+function edgeGlow(c) {
+  const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.85);
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, c); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+}
+function drawTouch() {
+  const T = touch;
+  if (T.stick) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(T.stick.ox, T.stick.oy, 70, 0, TAU); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.arc(T.stick.ox + T.stick.dx * 70, T.stick.oy + T.stick.dy * 70, 30, 0, TAU); ctx.fill();
+  }
+  const b = DODGE_BTN, p = state.player;
+  ctx.fillStyle = 'rgba(120,200,255,0.18)'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, TAU); ctx.fill();
+  ctx.strokeStyle = 'rgba(200,240,255,0.7)'; ctx.lineWidth = 3; ctx.stroke();
+  text('閃避', b.x, b.y - 8, 24, PAPER);
+  for (let i = 0; i < tune.dodgeCharges; i++) diamond(b.x - 14 + i * 28, b.y + 26, 9, i < p.charges ? '#9fe8ff' : null, 'rgba(230,250,255,0.8)');
+}
+
+// ---- Cards --------------------------------------------------------------------------------
+function cardText(c) {
+  const T = TRIGRAMS[c.key];
+  if (c.type === 'new') return { tag: '新卦', what: T.what, when: T.when, limit: T.limit, extra: T.link, name: `${T.ch} · ${T.skill}`, sub: 'Lv 1' };
+  if (c.type === 'up') {
+    const s = skill(c.key), nl = s.lv + 1;
+    const vis = { qian: '多射一把劍', xun: '多一把風刃', kan: '水環變大', gen: '岩刺範圍變大', kun: '地陣變大', zhen: '多落一道雷', li: '爆炸變大', dui: '音波射程變遠' }[c.key];
+    const what = `傷害 +${Math.round(tune.lvDmg * 100)}%` + (c.key !== 'xun' ? `，冷卻 -${Math.round(tune.lvCd * 100)}%` : '') + (nl === 3 || nl === 5 ? `；${vis}` : '');
+    return { tag: '升級', what, when: '立即生效', limit: `最高 Lv ${tune.maxLevel}`, extra: '', name: `${T.ch} · ${T.skill}`, sub: `Lv ${s.lv} → ${nl}` };
+  }
+  if (c.type === 'branch') { const b = BRANCHES[c.key].find(b => b.id === c.id); return { tag: '強化', what: b.what, when: b.when, limit: b.limit, extra: '', name: `${T.ch} · ${b.name}`, sub: T.skill + '分支' }; }
+  return { tag: '回復', what: '回復 30 點生命', when: '立即', limit: '不超過上限', extra: '', name: '養息', sub: '' };
+}
+function drawCard(x, y, w, h, c, sel, U) {
+  const T = c.key ? TRIGRAMS[c.key] : { color: '#9fe8a0', deep: '#2a6a3a' };
+  ctx.fillStyle = 'rgba(28,22,44,0.94)'; roundRect(x, y, w, h, 14); ctx.fill();
+  ctx.strokeStyle = sel ? '#fff2c0' : T.color; ctx.lineWidth = sel ? 5 : 2; roundRect(x, y, w, h, 14); ctx.stroke();
+  ctx.fillStyle = T.deep; roundRect(x + 8, y + 8, w - 16, 64 * U, 10); ctx.fill();
+  if (c.key) drawTrigram(x + 52 * U, y + 8 + 32 * U, 46 * U, c.key, '#fff8e8');
+  const t = cardText(c);
+  text(t.tag, x + w - 20, y + 8 + 32 * U, 20 * U, '#fff8e8', 'right');
+  const tx = x + 18, tw = w - 36, fs = 17 * U; let yy = y + 96 * U;
+  const row = (label, body, col) => { text(label, tx, yy, 15 * U, '#c8b8e8', 'left'); yy += fs * 1.35; yy = para(body, tx, yy, tw, fs, col || PAPER, 1.38) + 6 * U; };
+  row('會發生什麼', t.what); row('觸發條件', t.when); row('限制', t.limit, '#e8dcc8');
+  if (t.extra) yy = para(t.extra, tx, yy + 2, tw, 15 * U, '#e8c8ff', 1.35);
+  text(t.name, x + w / 2, y + h - 46 * U, 24 * U, T.color);
+  if (t.sub) text(t.sub, x + w / 2, y + h - 18 * U, 15 * U, '#d0c8e0');
+}
+function cardBoxes(n) {
+  const U = UIS, w = Math.min(380, (W - 80) / n - 20) * (U > 1 ? 1.05 : 1), h = Math.min(H - 150, 470 * U), gap = 24;
+  const x0 = W / 2 - (n * w + (n - 1) * gap) / 2, y = 110;
+  return Array.from({ length: n }, (_, i) => ({ x: x0 + i * (w + gap), y, w, h }));
+}
+function drawLevelUp(L) {
+  ctx.fillStyle = 'rgba(10,8,20,0.55)'; ctx.fillRect(0, 0, W, H);
+  text(`升級到 Lv ${state.level - state.pending + 1}，選一項`, W / 2, 62, 30 * UIS, GOLD);
+  const boxes = cardBoxes(L.cards.length);
+  L.cards.forEach((c, i) => drawCard(boxes[i].x, boxes[i].y, boxes[i].w, boxes[i].h, c, i === L.sel, UIS));
+  text(touchMode ? '點一張卡選取' : '← → 選擇，Enter／空白鍵確定，或按 1 2 3', W / 2, H - 22, 17 * UIS, '#d8d0e8');
+}
+
+// ---- Menus --------------------------------------------------------------------------------
+function drawTitle() {
+  ctx.fillStyle = 'rgba(16,12,30,0.45)'; ctx.fillRect(0, 0, W, H);
+  drawHexagram(W / 2, 150, 120, [1, 1, 1, 1, 1, 1], 'rgba(255,240,200,0.9)');
+  text('天衍四九', W / 2, 300, 92, '#fff4d0');
+  text('Aetherweave: The Fiftieth', W / 2, 368, 28, '#e8dcb0');
+  text('天衍四九，逆命為一。', W / 2, 414, 24, '#d8d0f0');
+  const lines = touchMode ? ['左半螢幕拖曳：移動', '右下按鈕：閃避（前 0.2 秒無敵）', '卦技自動施放；升級時點卡片三選一'] : CONTROLS;
+  panel(W / 2 - 330, 448, 660, 40 + lines.length * 32, 0.6);
+  lines.forEach((c, i) => text(c, W / 2, 476 + i * 32, 19, '#e8e2f2'));
+  const blink = 0.6 + 0.4 * Math.sin(uiT * 4);
+  ctx.globalAlpha = blink; text(touchMode ? '點一下開始' : 'Enter／點擊 開始', W / 2, H - 40, 26, '#fff'); ctx.globalAlpha = 1;
+}
+function pickBoxes() {
+  const cols = 4, w = 280, h = 232 * (UIS > 1 ? 1.12 : 1), gx = 18, gy = 18, x0 = W / 2 - (cols * w + (cols - 1) * gx) / 2, y0 = 100;
+  return TRIGRAM_ORDER.map((k, i) => ({ key: k, x: x0 + (i % cols) * (w + gx), y: y0 + Math.floor(i / cols) * (h + gy), w, h }));
+}
+function drawPick(sel) {
+  ctx.fillStyle = 'rgba(16,12,30,0.6)'; ctx.fillRect(0, 0, W, H);
+  text('選一種卦技，踏上九霄天域的雲橋', W / 2, 54, 30, GOLD);
+  for (const [i, b] of pickBoxes().entries()) {
+    const T = TRIGRAMS[b.key], on = i === sel;
+    ctx.fillStyle = 'rgba(28,22,44,0.92)'; roundRect(b.x, b.y, b.w, b.h, 12); ctx.fill();
+    ctx.strokeStyle = on ? '#fff2c0' : T.color; ctx.lineWidth = on ? 5 : 2; roundRect(b.x, b.y, b.w, b.h, 12); ctx.stroke();
+    ctx.fillStyle = T.deep; roundRect(b.x + 8, b.y + 8, 86, 76, 8); ctx.fill();
+    drawTrigram(b.x + 51, b.y + 46, 56, b.key, '#fff8e8');
+    text(T.ch, b.x + 112, b.y + 34, 30, T.color, 'left');
+    text(T.skill, b.x + 162, b.y + 34, 24, PAPER, 'left');
+    text(T.img, b.x + 112, b.y + 68, 17, '#c8c0d8', 'left');
+    para(T.what, b.x + 14, b.y + 108, b.w - 28, 16 * (UIS > 1 ? 1.12 : 1), '#e8e2f2', 1.4);
+  }
+  text(touchMode ? '點一張卡開始' : '方向鍵或 WASD 選擇，Enter／空白鍵確定；也可用滑鼠點選', W / 2, H - 26, 18, '#d8d0e8');
+}
+function drawPause() {
+  ctx.fillStyle = 'rgba(10,8,20,0.6)'; ctx.fillRect(0, 0, W, H);
+  text('暫停', W / 2, 200, 56, PAPER);
+  CONTROLS.forEach((c, i) => text(c, W / 2, 290 + i * 34, 20, '#d8d0e8'));
+  text(touchMode ? '點一下繼續' : 'P／Esc 繼續', W / 2, H - 80, 24, GOLD);
+}
+
+// ---- Change-line screen -------------------------------------------------------------------
+function drawSettle(S) {
+  const E = S.entry, t = S.t;
+  ctx.fillStyle = 'rgba(14,10,26,0.86)'; ctx.fillRect(0, 0, W, H);
+  text(`第 ${E.stage} 關結算：變爻`, W / 2, 44, 30, GOLD);
+  // Left: the hexagram turns one line.
+  const k = clamp((t - 0.9) / 0.9, 0, 1);
+  const shown = k >= 1 ? E.to : E.from;
+  drawHexagram(250, 250, 190, k >= 1 ? E.to : E.from, PAPER, k > 0 && k < 1 ? E.line : -1, k, t > 0.5 ? E.line : -1);
+  text(`${YAO_NAMES[E.line]}${E.from[E.line] ? '由陽轉陰' : '由陰轉陽'}`, 250, 400, 22, '#fff2c0');
+  text(E.fromName, 150, 446, 22, '#d8d0e8'); text('→', 250, 446, 22, GOLD); text(E.toName, 352, 446, 24, '#fff4d0');
+  text(`前往：${E.toWorld}`, 250, 484, 20, '#bfe8ff');
+  // Right: why, the record, the story.
+  const x = 500, w = 730;
+  let y = para(`因為${E.reason}`, x, 96, w, 21, '#fff4d0', 1.4);
+  y += 10;
+  text('本關戰鬥紀錄（只看你怎麼打，不看帶了哪一卦）', x, y, 16, '#c8b8e8', 'left'); y += 28;
+  const maxS = Math.max(...E.rows.map(r => r.score), 0.01);
+  for (const r of E.rows) {
+    const on = r.line === E.line;
+    if (on) { ctx.fillStyle = 'rgba(255,226,140,0.16)'; ctx.fillRect(x - 6, y - 15, w + 12, 30); }
+    text(YAO_NAMES[r.line], x, y, 17, on ? '#fff2c0' : '#d8d0e8', 'left');
+    text(r.label, x + 70, y, 17, on ? '#fff2c0' : '#e8e2f2', 'left');
+    text(`${r.shown} ${r.unit}`, x + 290, y, 17, on ? '#fff2c0' : '#e8e2f2', 'right');
+    bar(x + 310, y - 6, 380, 12, r.score / maxS, on ? '#ffd870' : 'rgba(200,190,230,0.6)');
+    y += 30;
+  }
+  text(`本關主要敵群：${KIND_NAMES[E.main][0]}（${KIND_NAMES[E.main][1]}）　擊倒 ${E.kills}　用時 ${fmtTime(E.time)}`, x, y + 4, 16, '#c8c0d8', 'left');
+  if (t > 2.0) {
+    ctx.globalAlpha = clamp((t - 2.0) * 2, 0, 1);
+    panel(x - 12, y + 26, w + 24, 132, 0.5, '60,44,90');
+    para(E.story, x, y + 52, w, 19, '#f2ead8', 1.5);
+    ctx.globalAlpha = 1;
+  }
+  if (t > S.minT) {
+    const blink = 0.65 + 0.35 * Math.sin(t * 4); ctx.globalAlpha = blink;
+    text(E.stage === 1 ? `${touchMode ? '點一下' : 'Enter／點擊'}：前往 ${E.toName} · ${E.toWorld}` : `${touchMode ? '點一下' : 'Enter／點擊'}：看這一局的見聞`, W / 2, H - 30, 22, GOLD);
+    ctx.globalAlpha = 1;
+  }
+}
+
+// ---- Results and game over ----------------------------------------------------------------
+function drawJourney(title, sub, won) {
+  ctx.fillStyle = 'rgba(14,10,26,0.86)'; ctx.fillRect(0, 0, W, H);
+  text(title, W / 2, 60, 40, won ? GOLD : '#ffb0a0');
+  text(sub, W / 2, 104, 20, '#d8d0e8');
+  let y = 150;
+  text('走過的卦', 120, y, 20, '#c8b8e8', 'left'); y += 36;
+  const path = state.path;
+  drawHexagram(150, y + 34, 60, [1, 1, 1, 1, 1, 1], PAPER);
+  text('乾為天 · 九霄天域', 200, y + 34, 20, PAPER, 'left');
+  y += 90;
+  for (const E of path) {
+    drawHexagram(150, y + 34, 60, E.to, '#fff4d0', -1, 0, E.line);
+    text(`${E.toName} · ${E.toWorld}`, 200, y + 18, 20, '#fff4d0', 'left');
+    para(`第 ${E.stage} 關翻動${YAO_NAMES[E.line]}：因為${E.reason}`, 200, y + 46, 900, 16, '#d8d0e8', 1.35);
+    y += 96;
+  }
+  if (!won && state.stage) { text(`倒在 ${hexName(state.hex)} · ${state.world.name}，本關不翻爻`, 200, y + 10, 18, '#ffb0a0', 'left'); y += 40; }
+  const held = state.skills.map(s => `${TRIGRAMS[s.key].ch}${TRIGRAMS[s.key].skill} Lv${s.lv}`).join('、');
+  text(`卦技：${held}`, 120, H - 110, 18, '#e8e2f2', 'left');
+  text(`擊倒 ${state.kills}　等級 ${state.level}　時間 ${fmtTime(state.totalTime)}　種子 ${seedUsed}`, 120, H - 80, 18, '#c8c0d8', 'left');
+  const blink = 0.65 + 0.35 * Math.sin(uiT * 4); ctx.globalAlpha = blink;
+  text(touchMode ? '點一下：再開一局' : 'Enter／R：再開一局', W / 2, H - 34, 24, GOLD); ctx.globalAlpha = 1;
+}
