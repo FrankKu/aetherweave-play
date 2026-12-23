@@ -94,6 +94,12 @@ function planarUV(geo, k) { // world-space UVs so the painted texture tiles even
 
 // ---- Figures: every unit drawn from parts. Facing +z. glow: unlit.
 const C = c => new THREE.Color(c);
+// One leaf of the woman's skirt: hung from the waist at angle a around the body, its tip flared out.
+const LEAF_TILT = 0.42;
+function leaf(c, a, r) {
+  const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(-LEAF_TILT, a, 0, 'YXZ')));
+  return { g: 'leaf', c, p: [Math.sin(a) * r, 0.76, Math.cos(a) * r * 0.9], r: [e.x, e.y, e.z], s: [0.225, 0.5, 0.05] };
+}
 const FIGURES = {
   // 行旅者, after assets/art/concept/characters/char_traveler_m_ranger-v4.png: big shapes only.
   // Facing +z, so the character's right is -x: bracer on -x, satchel on the +x hip. The long
@@ -142,6 +148,67 @@ const FIGURES = {
     { g: 'sphere', c: '#f0784e', p: [0, 1.8, -0.17], s: [0.07, 0.07, 0.06] },
     { g: 'sphere', c: '#2b2d48', p: [0, 1.82, -0.29], r: [-0.3, 0, 0], s: [0.11, 0.1, 0.15] },
     { g: 'cone', c: '#343457', p: [0, 1.68, -0.5], r: [-2.05, 0, 0], s: [0.115, 0.42, 0.09] },
+  ] },
+  // 行旅者, the woman, after char_traveler_f_bamboosilk_halfup-v3.png and its sheet-v3: big shapes
+  // only. Her right is -x: leg wrap and the tube's gears on -x, jade on the +x hip. The ribbon is
+  // tied at the back of the waist.
+  playerF: { max: 1, shadow: 0.55, core: 0.36, ribbon: [0.1, 0.98, -0.2],
+    ribbonLook: { len: 'ribbonLenF', width: 'ribbonWidthF', ink: 'ribbonInkF', main: ['#17665f', '#0f7d72'], end: '#6b55ab' }, parts: [
+    { g: 'halo', c: '#8fe6ff', p: [0, 0.05, 0], r: [Math.PI / 2, 0, 0], s: [0.78, 0.78, 0.78], glow: 1 },
+    // sandals, long bare legs, the leaf-green wrap on the right calf
+    { g: 'box', c: '#7a4f26', p: [0.115, 0.03, 0.04], s: [0.12, 0.06, 0.27] },
+    { g: 'box', c: '#7a4f26', p: [-0.115, 0.03, 0.04], s: [0.12, 0.06, 0.27] },
+    { g: 'box', c: '#b57a34', p: [0.115, 0.1, 0.05], s: [0.105, 0.05, 0.1] },
+    { g: 'box', c: '#b57a34', p: [-0.115, 0.1, 0.05], s: [0.105, 0.05, 0.1] },
+    { g: 'leg', c: '#e3a884', p: [0.115, 0.08, 0], s: [1, 0.78, 1.05] },
+    { g: 'leg', c: '#e3a884', p: [-0.115, 0.08, 0], s: [1, 0.78, 1.05] },
+    { g: 'cyl', c: '#8fb866', p: [-0.115, 0.4, 0], r: [0, 0, 0.25], s: [0.064, 0.05, 0.068] },
+    { g: 'cyl', c: '#8fb866', p: [-0.115, 0.27, 0], r: [0, 0, -0.25], s: [0.056, 0.05, 0.06] },
+    // teal shorts under six big leaves, gold on her right turning to deep green
+    { g: 'flare', c: '#174b48', p: [0, 0.8, 0], s: [0.25, 0.24, 0.21] },
+    leaf('#cdb95a', -0.55, 0.25), leaf('#3f8a58', 0.5, 0.25), leaf('#8fae52', -1.6, 0.24),
+    leaf('#1f6f5e', 1.6, 0.24), leaf('#5fa055', -2.6, 0.23), leaf('#1b5f58', 2.6, 0.23),
+    // waist, wrapped cream top with a pale green fold, bare shoulders
+    { g: 'cyl', c: '#e8b18d', p: [0, 1.04, 0], s: [0.135, 0.14, 0.11] },
+    { g: 'cyl', c: '#17605a', p: [0, 0.955, 0], s: [0.195, 0.09, 0.165] },
+    { g: 'sphere', c: '#f6f3e2', p: [0, 1.2, 0.01], s: [0.19, 0.15, 0.155] },
+    { g: 'sphere', c: '#f6f3e2', p: [0, 1.32, 0], s: [0.205, 0.11, 0.13] },
+    { g: 'box', c: '#b5d09f', p: [0, 1.23, 0.15], r: [-0.05, 0, 0.75], s: [0.05, 0.27, 0.03] },
+    { g: 'cyl', c: '#e8b18d', p: [0, 1.45, 0.01], s: [0.055, 0.12, 0.055] },
+    { g: 'sphere', c: '#e8b18d', p: [0.2, 1.35, 0], s: [0.06, 0.055, 0.06] },
+    { g: 'sphere', c: '#e8b18d', p: [-0.2, 1.35, 0], s: [0.06, 0.055, 0.06] },
+    { g: 'cyl', c: '#e8b18d', p: [0.295, 1.2, 0.01], r: [0, 0, 0.5], s: [0.044, 0.36, 0.044] },
+    { g: 'cyl', c: '#e8b18d', p: [-0.295, 1.2, 0.01], r: [0, 0, -0.5], s: [0.044, 0.36, 0.044] },
+    { g: 'cyl', c: '#e8b18d', p: [0.45, 0.94, 0.05], r: [-0.25, 0, 0.45], s: [0.038, 0.3, 0.038] },
+    { g: 'cyl', c: '#e8b18d', p: [-0.45, 0.94, 0.05], r: [-0.25, 0, -0.45], s: [0.038, 0.3, 0.038] },
+    { g: 'sphere', c: '#e8b18d', p: [0.52, 0.78, 0.09], s: [0.045, 0.07, 0.045] },
+    { g: 'sphere', c: '#e8b18d', p: [-0.52, 0.78, 0.09], s: [0.045, 0.07, 0.045] },
+    // gauze gathered on the upper arms, falling behind them
+    { g: 'cyl', c: '#f4f7ea', p: [0.32, 1.17, 0], r: [0, 0, 0.5], s: [0.08, 0.12, 0.08] },
+    { g: 'cyl', c: '#f4f7ea', p: [-0.32, 1.17, 0], r: [0, 0, -0.5], s: [0.08, 0.12, 0.08] },
+    { g: 'leaf', c: '#dcebd8', p: [0.41, 0.87, -0.11], r: [0.3, 0, 0.12], s: [0.1, 0.68, 0.035] },
+    { g: 'leaf', c: '#dcebd8', p: [-0.41, 0.87, -0.11], r: [0.3, 0, -0.12], s: [0.1, 0.68, 0.035] },
+    // jade, bead and tassel on the left hip
+    { g: 'sphere', c: '#d08a26', p: [0.12, 0.93, 0.19], s: [0.032, 0.032, 0.032] },
+    { g: 'cyl', c: '#a5dcbb', p: [0.13, 0.82, 0.27], r: [1.25, 0, 0], s: [0.075, 0.03, 0.075] },
+    { g: 'cone', c: '#f0aeb0', p: [0.14, 0.68, 0.32], s: [0.035, 0.14, 0.035] },
+    // the mechanism tube across the back of the waist, geared at its right end
+    { g: 'cyl', c: '#8fbf5e', p: [0, 0.98, -0.25], r: [0, 0, Math.PI / 2], s: [0.062, 0.4, 0.062] },
+    { g: 'cyl', c: '#c98f38', p: [0.18, 0.98, -0.25], r: [0, 0, Math.PI / 2], s: [0.074, 0.05, 0.074] },
+    { g: 'cyl', c: '#c98f38', p: [-0.13, 0.98, -0.25], r: [0, 0, Math.PI / 2], s: [0.074, 0.05, 0.074] },
+    { g: 'cyl', c: '#e0a83c', p: [-0.23, 0.98, -0.25], r: [0, 0, Math.PI / 2], s: [0.1, 0.05, 0.1] },
+    { g: 'box', c: '#b57c28', p: [-0.23, 0.98, -0.25], s: [0.045, 0.24, 0.05] },
+    { g: 'box', c: '#b57c28', p: [-0.23, 0.98, -0.25], r: [Math.PI / 3, 0, 0], s: [0.045, 0.24, 0.05] },
+    { g: 'box', c: '#b57c28', p: [-0.23, 0.98, -0.25], r: [-Math.PI / 3, 0, 0], s: [0.045, 0.24, 0.05] },
+    { g: 'cyl', c: '#e0a83c', p: [-0.15, 1.08, -0.26], r: [0, 0, Math.PI / 2], s: [0.055, 0.04, 0.055] },
+    // head, plum-brown hair half up: a bun with a bamboo pin, the rest long down the back
+    { g: 'sphere', c: '#efbd9b', p: [0, 1.61, 0.045], s: [0.135, 0.16, 0.14] },
+    { g: 'sphere', c: '#523a4a', p: [0, 1.67, -0.03], s: [0.17, 0.155, 0.17] },
+    { g: 'leaf', c: '#5e4356', p: [0, 1.38, -0.19], r: [0.12, 0, 0], s: [0.19, 0.66, 0.1] },
+    { g: 'leaf', c: '#765a7c', p: [0.09, 1.34, -0.21], r: [0.16, 0, 0.14], s: [0.09, 0.62, 0.08] },
+    { g: 'leaf', c: '#765a7c', p: [-0.09, 1.34, -0.21], r: [0.16, 0, -0.14], s: [0.09, 0.62, 0.08] },
+    { g: 'sphere', c: '#5e4356', p: [0, 1.85, -0.09], s: [0.095, 0.085, 0.095] },
+    { g: 'cyl', c: '#a6cf5c', p: [0.05, 1.87, -0.09], r: [0, 0.3, -1.25], s: [0.017, 0.4, 0.017] },
   ] },
   chaser: { max: 280, shadow: 0.5, parts: [
     { g: 'sphere', c: '#c3cbe0', p: [0, 0.52, 0], s: [0.42, 0.36, 0.46] },
@@ -215,10 +282,13 @@ const FIGURES = {
 // The traveler's ribbon: a chain of points that follows the back of the neck and always trails
 // opposite the movement (art bible 3). View only: it reads positions and the game clock, so it
 // holds still when the game pauses. Look values: ribbon* in config.js.
-const RIB_N = 16, RIB_CORAL = [new THREE.Color('#f0784e'), new THREE.Color('#ff5f2e')], RIB_INK = new THREE.Color('#2f3050');
+const RIB_N = 16;
+// The man's: coral into ink. A figure's ribbonLook replaces it; len, width, ink name config.js keys.
+const RIB_LOOK = { len: 'ribbonLen', width: 'ribbonWidth', ink: 'ribbonInk', main: ['#f0784e', '#ff5f2e'], end: '#2f3050' };
 const _rc = new THREE.Color(), _ra = new THREE.Vector3(), _rb = new THREE.Vector3();
 class Ribbon {
-  constructor() {
+  constructor(look = RIB_LOOK) {
+    this.look = look; this.main = look.main.map(C); this.end = C(look.end);
     this.g = new THREE.BufferGeometry();
     this.pos = new THREE.BufferAttribute(new Float32Array(RIB_N * 6), 3); this.col = new THREE.BufferAttribute(new Float32Array(RIB_N * 6), 3);
     this.g.setAttribute('position', this.pos); this.g.setAttribute('color', this.col);
@@ -230,7 +300,7 @@ class Ribbon {
   }
   // e: a figure entry {x, z, yaw, s, bob, squash}; e.vx, e.vz: treat it as moving on the spot (comparison views)
   update(e, at, t) {
-    const s = e.s || 1, yaw = e.yaw || 0, sn = Math.sin(yaw), cs = Math.cos(yaw), seg = tune.ribbonLen / (RIB_N - 1);
+    const s = e.s || 1, yaw = e.yaw || 0, sn = Math.sin(yaw), cs = Math.cos(yaw), seg = tune[this.look.len] / (RIB_N - 1);
     const ax = e.x + (at[0] * cs + at[2] * sn) * s, ay = (e.bob || 0) + at[1] * s * (e.squash || 1), az = e.z + (at[2] * cs - at[0] * sn) * s;
     if (!this.P || Math.hypot(ax - this.P[0].x, az - this.P[0].z) > 4 || t < this.t) { // first frame or a jump: lay it out behind
       this.P = []; for (let i = 0; i < RIB_N; i++) this.P.push({ x: ax - sn * seg * i * 0.5, y: Math.max(0.1, ay - seg * i * 0.86), z: az - cs * seg * i * 0.5 });
@@ -251,15 +321,15 @@ class Ribbon {
       }
     }
     this.t = t;
-    // Drawn as a strip turned to the camera, coral running into ink, tapering like a lifted brush.
-    const st = Math.round(tune.ribbonStyle), W2 = tune.ribbonWidth * (st === 2 ? tune.ribbonWideMult : 1) / 2, ink = st === 3 ? tune.ribbonInkShort : tune.ribbonInk;
+    // Drawn as a strip turned to the camera, the main colour running into the end colour, tapering like a lifted brush.
+    const st = Math.round(tune.ribbonStyle), W2 = tune[this.look.width] * (st === 2 ? tune.ribbonWideMult : 1) / 2, ink = st === 3 ? tune.ribbonInkShort : tune[this.look.ink];
     for (let i = 0; i < RIB_N; i++) {
       const u = i / (RIB_N - 1), p = P[i], a = P[Math.max(0, i - 1)], b = P[Math.min(RIB_N - 1, i + 1)];
       _ra.set(b.x - a.x, b.y - a.y, b.z - a.z); _rb.copy(R3.camera.position).sub(_v.set(p.x, p.y, p.z)); _ra.cross(_rb).normalize();
       const w = W2 * (0.55 + 0.45 * Math.min(1, u * 4)) * (u > 0.75 ? 1 - (u - 0.75) / 0.25 * 0.9 : 1);
       this.pos.setXYZ(i * 2, p.x + _ra.x * w, p.y + _ra.y * w, p.z + _ra.z * w); this.pos.setXYZ(i * 2 + 1, p.x - _ra.x * w, p.y - _ra.y * w, p.z - _ra.z * w);
       const mix = Math.min(1, Math.max(0, (u - (1 - ink)) / 0.12 + 0.5)), fold = 0.9 + 0.1 * Math.sin(i * 1.3 + this.t * 3);
-      _rc.copy(RIB_CORAL[st === 2 ? 1 : 0]).multiplyScalar(fold).lerp(RIB_INK, mix);
+      _rc.copy(this.main[st === 2 ? 1 : 0]).multiplyScalar(fold).lerp(this.end, mix);
       this.col.setXYZ(i * 2, _rc.r, _rc.g, _rc.b); _rc.multiplyScalar(0.82); this.col.setXYZ(i * 2 + 1, _rc.r, _rc.g, _rc.b);
     }
     this.pos.needsUpdate = this.col.needsUpdate = true; this.m.visible = true;
@@ -324,6 +394,10 @@ function initRender(hudCanvas) {
   G.sphere = new THREE.SphereGeometry(1, 14, 10); G.box = new THREE.BoxGeometry(1, 1, 1);
   G.cone = new THREE.ConeGeometry(1, 1, 12); G.cyl = new THREE.CylinderGeometry(1, 1, 1, 10);
   G.flare = new THREE.CylinderGeometry(0.72, 1, 1, 14);
+  // A leaf: round at the top, a point at the bottom; parts flatten it.
+  G.leaf = new THREE.LatheGeometry([[0, -0.5], [0.3, -0.36], [0.68, -0.14], [0.95, 0.12], [0.9, 0.3], [0.55, 0.44], [0, 0.5]].map(v => new THREE.Vector2(v[0], v[1])), 12);
+  // A slim leg in one piece, ankle to hip, unit height.
+  G.leg = new THREE.LatheGeometry([[0.034, 0], [0.036, 0.1], [0.05, 0.3], [0.053, 0.4], [0.049, 0.53], [0.054, 0.62], [0.068, 0.8], [0.08, 1]].map(v => new THREE.Vector2(v[0], v[1])), 12);
   G.capsule = new THREE.CapsuleGeometry(0.5, 1, 4, 10); G.halo = new THREE.TorusGeometry(1, 0.07, 6, 36);
   G.bow = new THREE.TorusGeometry(1, 0.07, 5, 16, Math.PI);
   G.flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
@@ -433,7 +507,7 @@ function buildFigures() {
       R3.scene.add(mesh);
       parts.push({ spec: p, mesh, local, base });
     }
-    R3.batches[kind] = { parts, f, ribbons: f.ribbon ? Array.from({ length: f.max }, () => new Ribbon()) : null };
+    R3.batches[kind] = { parts, f, ribbons: f.ribbon ? Array.from({ length: f.max }, () => new Ribbon(f.ribbonLook)) : null };
   }
   const shMat = new THREE.MeshBasicMaterial({ color: 0x241a30, transparent: true, opacity: 0.28, depthWrite: false });
   R3.shadows = new InstPool(R3.geos.disc, shMat, 420, 1);
@@ -452,6 +526,7 @@ function drawFigures(list, t) {
       const e = arr[i], s = e.s || 1, sq = e.squash || 1;
       _m.copy(trs(e.x, e.bob || 0, e.z, 0, e.yaw || 0, 0, s, s * sq, s));
       R3.shadows.add(trs(e.x, 0.03, e.z, 0, 0, 0, B.f.shadow * s, 1, B.f.shadow * s));
+      if (B.f.core) R3.shadows.add(trs(e.x, 0.034, e.z, 0, 0, 0, B.f.core * s, 1, B.f.core * s)); // a darker middle under pale legs
       for (const P of B.parts) {
         let local = P.local;
         if (P.spec.spin) {

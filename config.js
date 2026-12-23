@@ -20,6 +20,7 @@
     dodgeInvuln: R(0.2, 0, 0.6, 0.01),      // s invulnerable from the dash start
     dodgeCharges: R(2, 1, 4, 1),
     dodgeRecharge: R(2.5, 0.5, 6, 0.1),     // s per charge
+    traveler: R(1, 1, 2, 1),                // view only. 1: the man, 2: the woman; ?traveler=m or f in the address overrides it
     // ---- The traveler's ribbon (view only). Style 1: as the concept; 2: wider and more vivid; 3: short ink tail
     ribbonStyle: R(1, 1, 3, 1),             // ?ribbon=1..3 in the address overrides it
     ribbonLen: R(1.9, 0.5, 4, 0.1),         // m
@@ -27,6 +28,9 @@
     ribbonWideMult: R(1.6, 1, 3, 0.1),      // style 2: times the width
     ribbonInk: R(0.3, 0, 1, 0.05),          // share of the length that is ink
     ribbonInkShort: R(0.1, 0, 1, 0.05),     // style 3: the same, shorter
+    ribbonLenF: R(2.1, 0.5, 4, 0.1),        // m: the woman's, tied at the waist, so it is longer
+    ribbonWidthF: R(0.34, 0.05, 0.8, 0.01), // m
+    ribbonInkF: R(0.4, 0, 1, 0.05),         // share of the length that is violet
     pickupRadius: R(0.9, 0.3, 3, 0.1),      // m: a gem this close is taken
     magnetRadius: R(3.2, 1, 10, 0.1),       // m: a gem this close flies to you
     magnetSpeed: R(13, 4, 30, 1),           // m/s

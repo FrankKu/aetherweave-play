@@ -36,6 +36,7 @@
 const params = new URLSearchParams(location.search);
 const tune = new Proxy({}, { get: (_, k) => CONFIG[k].value }); // live: tune.speed is CONFIG.speed.value
 if (['1', '2', '3'].includes(params.get('ribbon'))) CONFIG.ribbonStyle.value = Number(params.get('ribbon'));
+if (['m', 'f'].includes(params.get('traveler'))) CONFIG.traveler.value = params.get('traveler') === 'f' ? 2 : 1;
 const STEP = 1 / 60;            // simulation step in seconds; motion is per second, never per frame
 const W = 1280, H = 720;        // logical size
 const PIXEL = false;
@@ -357,15 +358,15 @@ function renderFigures() {
   ctx.clearRect(0, 0, W, H);
   if (!R3.figLook) { applyWorldLook(WORLDS['111111']); R3.figLook = true; }
   R3.camera.position.set(0, 15, 37); R3.camera.lookAt(0, 1.4, 12);
-  const row = [['player', -11.5, 1.25], ['chaser', -7.2, 1.25], ['charger', -2.8, 1.25], ['archer', 1.6, 1.25], ['elite', 6.2, 1.25], ['boss', 11.6, 1.25]];
+  const row = [['player', -13.2, 1.25, ['行旅者', '男']], ['playerF', -9.3, 1.25, ['行旅者', '女']], ['chaser', -5.4, 1.25], ['charger', -1.5, 1.25], ['archer', 2.4, 1.25], ['elite', 6.6, 1.25], ['boss', 11.6, 1.25]];
   drawFigures(row.map(([kind, x, s]) => ({ kind, x, z: 12, yaw: 0.45, s, bob: kind === 'archer' ? 0.3 : 0 })), uiT);
   clearFx();
   R3.renderer.render(R3.scene, R3.camera);
   panel(W / 2 - 300, 18, 600, 50, 0.6); text('《天衍四九》角色與敵人', W / 2, 43, 24, GOLD);
-  for (const [kind, x] of row) {
+  for (const [kind, x, , name = KIND_NAMES[kind]] of row) {
     const s = project(x, 0, 14.6); if (!s) continue;
     panel(s.x - 78, s.y - 4, 156, 62, 0.65);
-    text(KIND_NAMES[kind][0], s.x, s.y + 16, 22, PAPER); text(KIND_NAMES[kind][1], s.x, s.y + 42, 16, '#d8d0e8');
+    text(name[0], s.x, s.y + 16, 22, PAPER); text(name[1], s.x, s.y + 42, 16, '#d8d0e8');
   }
 }
 
@@ -380,7 +381,7 @@ function renderWorld() {
   // Figures.
   const list = [];
   const pf = p.hurt > 0 ? (Math.floor(t * 20) % 2 ? 0.8 : 0) : 0;
-  list.push({ kind: 'player', x: cx, z: cz, yaw: p.face, s: FIG_S, bob: p.dash > 0 ? 0.15 : Math.abs(Math.sin(t * 9)) * (p.moving ? 0.07 : 0.02), flash: pf, squash: p.dash > 0 ? 0.85 : 1,
+  list.push({ kind: tune.traveler === 2 ? 'playerF' : 'player', x: cx, z: cz, yaw: p.face, s: FIG_S, bob: p.dash > 0 ? 0.15 : Math.abs(Math.sin(t * 9)) * (p.moving ? 0.07 : 0.02), flash: pf, squash: p.dash > 0 ? 0.85 : 1,
     tint: p.inv > 0 ? col('#bff0ff') : null, tintK: 0.6 });
   for (const e of state.enemies) {
     const tint = e.burn > 0 ? col('#ff8a50') : e.wet > 0 ? col('#7090ff') : e.stun > 0 ? col('#fff080') : e.mark > 0 ? col('#d8b8ff') : null;
