@@ -548,6 +548,24 @@ function drawFigures(list, t) {
 }
 const WHITE = new THREE.Color(1, 1, 1);
 
+// Figures turning in place, each drawn into its box [{kind, x, y, w, h}] (logical pixels) over the
+// finished menu view.
+function drawPortraits(boxes, t) {
+  if (!R3 || R3.failed) return;
+  const r = R3.renderer, cam = R3.portraitCam || (R3.portraitCam = new THREE.PerspectiveCamera(30, 1, 0.5, 260)), menuCam = R3.camera;
+  const at = i => (i * 2 - 1) * 5; // apart, on open ground, so one never shows in the other's box
+  R3.camera = cam; r.autoClear = false; r.setScissorTest(true);
+  for (const [i, b] of boxes.entries()) {
+    const x = at(i), k = VIEW.s, y = H - b.y - b.h;
+    cam.aspect = b.w / b.h; cam.updateProjectionMatrix();
+    cam.position.set(x, 3.6, 17.4); cam.lookAt(x, 0.95, 12);
+    drawFigures(boxes.map((o, j) => ({ kind: o.kind, x: at(j), z: 12, yaw: 0.4 + t * 0.6, s: 1.25 })), t);
+    r.setViewport(b.x * k, y * k, b.w * k, b.h * k); r.setScissor(b.x * k, y * k, b.w * k, b.h * k);
+    r.clear(); r.render(R3.scene, cam);
+  }
+  R3.camera = menuCam; r.autoClear = true; r.setScissorTest(false); r.setViewport(0, 0, W * VIEW.s, H * VIEW.s);
+}
+
 function buildEffects() {
   const G = R3.geos, add = (c, o = 1) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending });
   const E = R3.fx = {};

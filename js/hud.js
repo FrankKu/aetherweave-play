@@ -239,9 +239,32 @@ function pickBoxes() {
   const cols = 4, w = 280, h = 232 * (UIS > 1 ? 1.12 : 1), gx = 18, gy = 18, x0 = W / 2 - (cols * w + (cols - 1) * gx) / 2, y0 = 100;
   return TRIGRAM_ORDER.map((k, i) => ({ key: k, x: x0 + (i % cols) * (w + gx), y: y0 + Math.floor(i / cols) * (h + gy), w, h }));
 }
+// The two travelers, side by side; v is config.js's traveler value. The 3D view shows through.
+function travelerBoxes() {
+  const w = 400, h = 520, g = 40, y = 104;
+  return [{ v: 1, kind: 'player', name: '行旅者　男' }, { v: 2, kind: 'playerF', name: '行旅者　女' }]
+    .map((b, i) => ({ ...b, x: W / 2 - w - g / 2 + i * (w + g), y, w, h }));
+}
+const BACK_BTN = { x: 52, y: 26, w: 170, h: 56 };
+function drawTraveler() {
+  const B = travelerBoxes(), a = B[0], z = B[1];
+  ctx.fillStyle = 'rgba(16,12,30,0.6)'; ctx.fillRect(0, 0, W, H);
+  text('選一位行旅者', W / 2, 54, 30, GOLD);
+  for (const b of [a, z]) {
+    const on = tune.traveler === b.v;
+    if (R3 && !R3.failed) ctx.clearRect(b.x, b.y, b.w, b.h);
+    if (!on) { ctx.fillStyle = 'rgba(16,12,30,0.25)'; ctx.fillRect(b.x, b.y, b.w, b.h); }
+    ctx.fillStyle = 'rgba(28,22,44,0.85)'; ctx.fillRect(b.x, b.y + b.h - 60, b.w, 60);
+    ctx.strokeStyle = on ? '#fff2c0' : '#8a80a4'; ctx.lineWidth = on ? 6 : 2; ctx.strokeRect(b.x, b.y, b.w, b.h);
+    text(b.name, b.x + b.w / 2, b.y + b.h - 30, 28, on ? '#fff2c0' : '#c8c0d8');
+  }
+  text(touchMode ? '點一位行旅者' : '左右鍵或 A、D 選擇，Enter／空白鍵確定；也可用滑鼠點選', W / 2, H - 58, 18, '#d8d0e8');
+  text('兩位能力相同，只有外觀不同', W / 2, H - 28, 16, '#b8b0cc');
+}
 function drawPick(sel) {
   ctx.fillStyle = 'rgba(16,12,30,0.6)'; ctx.fillRect(0, 0, W, H);
   text('選一種卦技，踏上九霄天域的雲橋', W / 2, 54, 30, GOLD);
+  panel(BACK_BTN.x, BACK_BTN.y, BACK_BTN.w, BACK_BTN.h, 0.7); text('← 換行旅者', BACK_BTN.x + BACK_BTN.w / 2, BACK_BTN.y + BACK_BTN.h / 2, 20, PAPER);
   for (const [i, b] of pickBoxes().entries()) {
     const T = TRIGRAMS[b.key], on = i === sel;
     ctx.fillStyle = 'rgba(28,22,44,0.92)'; roundRect(b.x, b.y, b.w, b.h, 12); ctx.fill();
@@ -253,7 +276,7 @@ function drawPick(sel) {
     text(T.img, b.x + 112, b.y + 68, 17, '#c8c0d8', 'left');
     para(T.what, b.x + 14, b.y + 108, b.w - 28, 16 * (UIS > 1 ? 1.12 : 1), '#e8e2f2', 1.4);
   }
-  text(touchMode ? '點一張卡開始' : '方向鍵或 WASD 選擇，Enter／空白鍵確定；也可用滑鼠點選', W / 2, H - 26, 18, '#d8d0e8');
+  text(touchMode ? '點一張卡開始' : '方向鍵或 WASD 選擇，Enter／空白鍵開始；也可用滑鼠點選；Esc 換行旅者', W / 2, H - 26, 18, '#d8d0e8');
 }
 function drawPause() {
   ctx.fillStyle = 'rgba(10,8,20,0.6)'; ctx.fillRect(0, 0, W, H);

@@ -36,7 +36,17 @@
 const params = new URLSearchParams(location.search);
 const tune = new Proxy({}, { get: (_, k) => CONFIG[k].value }); // live: tune.speed is CONFIG.speed.value
 if (['1', '2', '3'].includes(params.get('ribbon'))) CONFIG.ribbonStyle.value = Number(params.get('ribbon'));
-if (['m', 'f'].includes(params.get('traveler'))) CONFIG.traveler.value = params.get('traveler') === 'f' ? 2 : 1;
+// Which traveler: the address wins, then the one picked last time on this device, then config.js.
+const TRAVELER_KEY = 'aetherweave.traveler';
+let savedTraveler = null;
+try { savedTraveler = localStorage.getItem(TRAVELER_KEY); } catch (e) { /* storage off: nothing is remembered */ }
+const askedTraveler = [params.get('traveler'), savedTraveler].find(v => v === 'm' || v === 'f');
+if (askedTraveler) CONFIG.traveler.value = askedTraveler === 'f' ? 2 : 1;
+function setTraveler(v) { // 1: the man, 2: the woman; looks only
+  if (CONFIG.traveler.value === v) return;
+  CONFIG.traveler.value = v; sfx('pick');
+  try { localStorage.setItem(TRAVELER_KEY, v === 2 ? 'f' : 'm'); } catch (e) { /* as above */ }
+}
 const STEP = 1 / 60;            // simulation step in seconds; motion is per second, never per frame
 const W = 1280, H = 720;        // logical size
 const PIXEL = false;
@@ -99,7 +109,7 @@ function pollPad() {
   if (!gp) return;
   const ax = gp.axes[0] || 0, az = gp.axes[1] || 0;
   if (Math.hypot(ax, az) > 0.25) { pad.x = ax; pad.z = az; }
-  const map = { PadA: [0, 1, 5], PadStart: [9], PadUp: [12], PadDown: [13], PadLeft: [14], PadRight: [15] };
+  const map = { PadA: [0, 1, 5], PadY: [3], PadStart: [9], PadUp: [12], PadDown: [13], PadLeft: [14], PadRight: [15] };
   const st = { PadLeft: ax < -0.6, PadRight: ax > 0.6, PadUp: az < -0.6, PadDown: az > 0.6 };
   for (const k in map) {
     const on = map[k].some(i => gp.buttons[i] && gp.buttons[i].pressed) || st[k];
@@ -252,16 +262,29 @@ const scenes = {
   title: {
     update(dt) {
       uiT += dt;
-      if (confirmKey() || touch.taps.length) { scene = 'pick'; touch.taps.length = 0; }
+      if (confirmKey() || touch.taps.length) { scene = 'traveler'; touch.taps.length = 0; }
     },
     draw() { renderMenuView(); drawTitle(); },
+  },
+  traveler: { // first choice: who walks; then pick: the first trigram
+    update(dt) {
+      uiT += dt;
+      if (navX()) setTraveler(tune.traveler === 2 ? 1 : 2);
+      let go = confirmKey();
+      for (const p of touch.taps) for (const b of travelerBoxes()) if (inBox(p, b)) { setTraveler(b.v); go = true; }
+      touch.taps.length = 0;
+      if (go) scene = 'pick';
+    },
+    draw() { renderMenuView(); drawPortraits(travelerBoxes(), uiT); drawTraveler(); },
   },
   pick: {
     update(dt) {
       uiT += dt;
       const nx = navX(), ny = navY();
       if (nx || ny) { pickSel = (pickSel + nx + ny * 4 + 8) % 8; sfx('pick'); }
+      if (pressed('Escape') || pressed('PadY') || touch.taps.some(p => inBox(p, BACK_BTN))) { scene = 'traveler'; touch.taps.length = 0; return; }
       for (const p of touch.taps) for (const [i, b] of pickBoxes().entries()) if (inBox(p, b)) { pickSel = i; beginRun(b.key); touch.taps.length = 0; return; }
+      touch.taps.length = 0;
       if (confirmKey()) beginRun(TRIGRAM_ORDER[pickSel]);
     },
     draw() { renderMenuView(); drawPick(pickSel); },
