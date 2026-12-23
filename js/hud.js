@@ -223,6 +223,14 @@ function drawLevelUp(L) {
 }
 
 // ---- Menus --------------------------------------------------------------------------------
+function drawFsBtn(hintY) { // the full-screen button, or the line that stands in for it
+  if (FS_OK) {
+    const b = fsBtn();
+    ctx.fillStyle = 'rgba(28,22,44,0.92)'; roundRect(b.x, b.y, b.w, b.h, 12); ctx.fill();
+    ctx.strokeStyle = GOLD; ctx.lineWidth = 2; roundRect(b.x, b.y, b.w, b.h, 12); ctx.stroke();
+    text((fsOn() ? '離開全螢幕' : '全螢幕') + (touchMode ? '' : '（F）'), b.x + b.w / 2, b.y + b.h / 2, 22, PAPER);
+  } else if (FS_HINT) text(FS_HINT, W / 2, hintY, 20, '#bfe8ff');
+}
 function drawTitle() {
   ctx.fillStyle = 'rgba(16,12,30,0.45)'; ctx.fillRect(0, 0, W, H);
   drawHexagram(W / 2, 150, 120, [1, 1, 1, 1, 1, 1], 'rgba(255,240,200,0.9)');
@@ -234,6 +242,7 @@ function drawTitle() {
   lines.forEach((c, i) => text(c, W / 2, 476 + i * 32, 19, '#e8e2f2'));
   const blink = 0.6 + 0.4 * Math.sin(uiT * 4);
   ctx.globalAlpha = blink; text(touchMode ? '點一下開始' : 'Enter／點擊 開始', W / 2, H - 40, 26, '#fff'); ctx.globalAlpha = 1;
+  drawFsBtn(616);
 }
 function pickBoxes() {
   const cols = 4, w = 280, h = 232 * (UIS > 1 ? 1.12 : 1), gx = 18, gy = 18, x0 = W / 2 - (cols * w + (cols - 1) * gx) / 2, y0 = 100;
@@ -282,6 +291,7 @@ function drawPause() {
   ctx.fillStyle = 'rgba(10,8,20,0.6)'; ctx.fillRect(0, 0, W, H);
   text('暫停', W / 2, 200, 56, PAPER);
   CONTROLS.forEach((c, i) => text(c, W / 2, 290 + i * 34, 20, '#d8d0e8'));
+  drawFsBtn(528);
   text(touchMode ? '點一下繼續' : 'P／Esc 繼續', W / 2, H - 80, 24, GOLD);
 }
 

@@ -15,10 +15,14 @@
   canvas { display: block; position: absolute; }
   #game { z-index: 2; touch-action: none; }
   #gl { z-index: 1; }
+  #turn { position: fixed; inset: 0; z-index: 3; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px;
+    background: #14101f; color: #f2ead8; font: 26px/1.5 "Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif; text-align: center; }
+  #turn small { font-size: 17px; color: #c8c0d8; }
 </style>
 </head>
 <body>
 <canvas id="game"></canvas>
+<div id="turn"><div>請把手機轉成橫向遊玩</div><small></small></div>
 <script src="vendor/three.js"></script>
 <script src="config.js"></script>
 <script src="js/data.js"></script>
@@ -96,6 +100,7 @@ const pressed = code => hit.has(code); // true for one step after the key goes d
 addEventListener('keydown', e => {
   startAudio();
   if (!e.repeat) { down.add(e.code); hit.add(e.code); }
+  if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) toggleFullscreen();
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
 });
 addEventListener('keyup', e => down.delete(e.code));
@@ -132,6 +137,7 @@ canvas.addEventListener('pointerdown', e => {
     if (Math.hypot(p.x - DODGE_BTN.x, p.y - DODGE_BTN.y) < DODGE_BTN.r + 20) { touch.dodge = true; return; }
     if (p.x < W * 0.62 && !touch.stick) { touch.stick = { id: e.pointerId, ox: p.x, oy: p.y, dx: 0, dy: 0 }; canvas.setPointerCapture(e.pointerId); return; }
   }
+  if (onFsBtn(p)) { fsPress = e.pointerId; return; } // acts on release: a browser allows full screen only then
   touch.taps.push(p);
   e.preventDefault();
 });
@@ -140,6 +146,40 @@ canvas.addEventListener('pointermove', e => {
   const p = toLogical(e), dx = p.x - s.ox, dy = p.y - s.oy, l = Math.hypot(dx, dy);
   const k = l > 70 ? 70 / l : 1; s.dx = dx * k / 70; s.dy = dy * k / 70;
 });
+// ---- Full screen: a button on the title and pause screens, F on a keyboard. An iPhone's browser
+// gives it to video only, so there a line says how to add the game to the home screen instead.
+const FS_ROOT = document.documentElement, fsCall = FS_ROOT.requestFullscreen || FS_ROOT.webkitRequestFullscreen;
+const FS_APP = matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
+const FS_OK = !!fsCall && !!(document.fullscreenEnabled || document.webkitFullscreenEnabled) && !FS_APP;
+const fsOn = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+const FS_HINT = FS_OK || FS_APP ? '' : /iPhone|iPod/.test(navigator.userAgent) ? '想要全螢幕：用 Safari 開啟，按「分享 → 加入主畫面」，再從主畫面開啟'
+  : /Android/.test(navigator.userAgent) ? '想要全螢幕：請改用 Chrome 開啟' : '';
+let fsPress = null;
+const fsBtn = () => scene === 'pause' ? { x: W / 2 - 130, y: 496, w: 260, h: 64 } : { x: W - 236, y: 24, w: 212, h: 64 };
+const onFsBtn = p => FS_OK && (scene === 'title' || scene === 'pause') && inBox(p, fsBtn());
+async function enterFullscreen() {
+  try {
+    await fsCall.call(FS_ROOT, { navigationUI: 'hide' });
+    if (touchMode && screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape');
+  } catch (e) { /* refused, or this device cannot lock: play goes on as it was */ }
+}
+function toggleFullscreen() {
+  if (!FS_OK) return;
+  if (fsOn()) (document.exitFullscreen || document.webkitExitFullscreen).call(document); else enterFullscreen();
+}
+canvas.addEventListener('pointerup', e => {
+  if (fsPress !== e.pointerId) return;
+  fsPress = null; if (onFsBtn(toLogical(e))) toggleFullscreen();
+});
+// A phone held upright: the whole page says to turn it, and play waits.
+const turnEl = document.getElementById('turn');
+const upright = () => touchMode && innerHeight > innerWidth && innerWidth < 600;
+turnEl.lastElementChild.textContent = FS_OK ? '或點一下，直接全螢幕橫向遊玩' : '沒有反應的話，請關閉手機的方向鎖定';
+turnEl.addEventListener('click', () => { if (FS_OK) enterFullscreen(); });
+function checkUpright() {
+  const up = upright(); turnEl.style.display = up ? 'flex' : 'none';
+  if (up && scene === 'play') { scene = 'pause'; touch.stick = null; }
+}
 const endStick = e => { if (touch.stick && e.pointerId === touch.stick.id) touch.stick = null; };
 canvas.addEventListener('pointerup', endStick); canvas.addEventListener('pointercancel', endStick);
 function readMove() {
@@ -557,8 +597,8 @@ function tick() {
   drawFrame();
 }
 function drawFrame() {
+  checkUpright();
   scenes[scene].draw();
-  if (touchMode && innerHeight > innerWidth) { clear('rgba(12,9,24,0.92)'); text('請把手機轉成橫向遊玩', W / 2, H / 2, 40, PAPER); }
 }
 function frame() { tick(); requestAnimationFrame(frame); }
 // A headless browser on a time budget runs timers but almost no animation frames: a timer
