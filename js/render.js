@@ -2,8 +2,9 @@
 // Question: 只靠走位、閃避和自動卦技，割草戰鬥好不好玩？過關時玩家看不看得懂「因為我這樣打，所以翻了這一爻、到了這個世界」？
 // Date: 2026-12-22
 // The 3D view: a fixed top-down camera (about 60 degrees) over three ring cloud bridges, the
-// sundial and its shadow gates. Figures are built from primitives in a toon (hand-painted) style,
-// drawn instanced; effects come from pools. Reads the simulation's state, never writes it.
+// sundial and its shadow gates. Figures are built from primitives with smoothly shaded lit
+// materials (light and shade carry the form, no outlines), drawn instanced; effects come from
+// pools. Reads the simulation's state, never writes it.
 'use strict';
 
 const ARENA = { rings: [[0, 7], [9, 16], [18, 25], [27, 33]], gaps: [[7, 9], [16, 18], [25, 27]], outer: 33, bridges: 6, bridgeW: 3 };
@@ -91,38 +92,38 @@ function planarUV(geo, k) { // world-space UVs so the painted texture tiles even
   uv.needsUpdate = true; return geo;
 }
 
-// ---- Figures: every unit drawn from parts. Facing +z. o: outlined. glow: unlit.
+// ---- Figures: every unit drawn from parts. Facing +z. glow: unlit.
 const C = c => new THREE.Color(c);
 const FIGURES = {
   player: { max: 1, shadow: 0.55, parts: [
     { g: 'halo', c: '#8fe6ff', p: [0, 0.05, 0], r: [Math.PI / 2, 0, 0], s: [0.78, 0.78, 0.78], glow: 1 },
-    { g: 'cone', c: '#f4f1e8', p: [0, 0.55, 0], s: [0.5, 1.1, 0.5], o: 1 },
+    { g: 'cone', c: '#f4f1e8', p: [0, 0.55, 0], s: [0.5, 1.1, 0.5] },
     { g: 'cone', c: '#3d72c0', p: [0, 0.42, 0], s: [0.52, 0.5, 0.52] },
     { g: 'cyl', c: '#2f5fa8', p: [0, 0.86, 0], s: [0.31, 0.12, 0.31] },
-    { g: 'sphere', c: '#3d72c0', p: [0.3, 1.16, 0], s: [0.13, 0.13, 0.13], o: 1 },
-    { g: 'sphere', c: '#3d72c0', p: [-0.3, 1.16, 0], s: [0.13, 0.13, 0.13], o: 1 },
-    { g: 'sphere', c: '#ebe5d6', p: [0, 1.15, 0], s: [0.27, 0.3, 0.23], o: 1 },
-    { g: 'sphere', c: '#f1d2b6', p: [0, 1.5, 0.02], s: [0.17, 0.18, 0.17], o: 1 },
-    { g: 'cyl', c: '#5a4a7a', p: [0, 1.64, 0], s: [0.4, 0.03, 0.4], o: 1 },
+    { g: 'sphere', c: '#3d72c0', p: [0.3, 1.16, 0], s: [0.13, 0.13, 0.13] },
+    { g: 'sphere', c: '#3d72c0', p: [-0.3, 1.16, 0], s: [0.13, 0.13, 0.13] },
+    { g: 'sphere', c: '#ebe5d6', p: [0, 1.15, 0], s: [0.27, 0.3, 0.23] },
+    { g: 'sphere', c: '#f1d2b6', p: [0, 1.5, 0.02], s: [0.17, 0.18, 0.17] },
+    { g: 'cyl', c: '#5a4a7a', p: [0, 1.64, 0], s: [0.4, 0.03, 0.4] },
     { g: 'cone', c: '#6a5a8c', p: [0, 1.76, 0], s: [0.2, 0.24, 0.2] },
     { g: 'box', c: '#4aa8e0', p: [0, 1.25, -0.42], r: [0.5, 0, 0], s: [0.09, 0.04, 0.62] },
     { g: 'box', c: '#4aa8e0', p: [0.12, 1.2, -0.38], r: [0.6, 0.3, 0], s: [0.07, 0.04, 0.5] },
   ] },
   chaser: { max: 280, shadow: 0.5, parts: [
-    { g: 'sphere', c: '#c3cbe0', p: [0, 0.52, 0], s: [0.42, 0.36, 0.46], o: 1 },
+    { g: 'sphere', c: '#c3cbe0', p: [0, 0.52, 0], s: [0.42, 0.36, 0.46] },
     { g: 'sphere', c: '#dfe4f0', p: [0.24, 0.78, -0.1], s: [0.2, 0.18, 0.2] },
     { g: 'sphere', c: '#dfe4f0', p: [-0.24, 0.78, -0.06], s: [0.2, 0.18, 0.2] },
     { g: 'sphere', c: '#e9edf6', p: [0, 0.88, -0.22], s: [0.22, 0.2, 0.22] },
-    { g: 'sphere', c: '#8e98b4', p: [0, 0.82, 0.26], s: [0.23, 0.21, 0.25], o: 1 },
+    { g: 'sphere', c: '#8e98b4', p: [0, 0.82, 0.26], s: [0.23, 0.21, 0.25] },
     { g: 'sphere', c: '#ff7a36', p: [0.09, 0.86, 0.48], s: [0.055, 0.055, 0.04], glow: 1 },
     { g: 'sphere', c: '#ff7a36', p: [-0.09, 0.86, 0.48], s: [0.055, 0.055, 0.04], glow: 1 },
-    { g: 'cyl', c: '#8a94b0', p: [0.44, 0.38, 0.22], r: [0.6, 0, 0.2], s: [0.07, 0.55, 0.07], o: 1 },
-    { g: 'cyl', c: '#8a94b0', p: [-0.44, 0.38, 0.22], r: [0.6, 0, -0.2], s: [0.07, 0.55, 0.07], o: 1 },
+    { g: 'cyl', c: '#8a94b0', p: [0.44, 0.38, 0.22], r: [0.6, 0, 0.2], s: [0.07, 0.55, 0.07] },
+    { g: 'cyl', c: '#8a94b0', p: [-0.44, 0.38, 0.22], r: [0.6, 0, -0.2], s: [0.07, 0.55, 0.07] },
   ] },
   charger: { max: 70, shadow: 0.85, parts: [
-    { g: 'sphere', c: '#b07a3c', p: [0, 0.75, 0], s: [0.6, 0.5, 0.95], o: 1 },
-    { g: 'box', c: '#8c5c2a', p: [0, 0.78, 0.95], s: [0.5, 0.44, 0.5], o: 1 },
-    { g: 'cone', c: '#f5e6b8', p: [0, 1.02, 1.3], r: [1.15, 0, 0], s: [0.12, 0.62, 0.12], o: 1 },
+    { g: 'sphere', c: '#b07a3c', p: [0, 0.75, 0], s: [0.6, 0.5, 0.95] },
+    { g: 'box', c: '#8c5c2a', p: [0, 0.78, 0.95], s: [0.5, 0.44, 0.5] },
+    { g: 'cone', c: '#f5e6b8', p: [0, 1.02, 1.3], r: [1.15, 0, 0], s: [0.12, 0.62, 0.12] },
     { g: 'cyl', c: '#6c4820', p: [0.36, 0.3, 0.5], s: [0.13, 0.6, 0.13] },
     { g: 'cyl', c: '#6c4820', p: [-0.36, 0.3, 0.5], s: [0.13, 0.6, 0.13] },
     { g: 'cyl', c: '#6c4820', p: [0.36, 0.3, -0.5], s: [0.13, 0.6, 0.13] },
@@ -134,24 +135,24 @@ const FIGURES = {
     { g: 'sphere', c: '#ffdd66', p: [-0.2, 0.9, 1.21], s: [0.05, 0.05, 0.03], glow: 1 },
   ] },
   archer: { max: 50, shadow: 0.5, parts: [
-    { g: 'capsule', c: '#2e2436', p: [0, 1.05, 0], s: [0.5, 0.55, 0.44], o: 1 },
-    { g: 'sphere', c: '#1f1826', p: [0, 1.58, 0.02], s: [0.2, 0.2, 0.2], o: 1 },
+    { g: 'capsule', c: '#2e2436', p: [0, 1.05, 0], s: [0.5, 0.55, 0.44] },
+    { g: 'sphere', c: '#1f1826', p: [0, 1.58, 0.02], s: [0.2, 0.2, 0.2] },
     { g: 'cone', c: '#eaa63c', p: [0, 1.55, 0.28], r: [Math.PI / 2, 0, 0], s: [0.07, 0.3, 0.07] },
     { g: 'cone', c: '#eaa63c', p: [0, 1.82, -0.05], r: [-0.4, 0, 0], s: [0.06, 0.22, 0.06] },
-    { g: 'box', c: '#bf3428', p: [0.62, 1.2, -0.12], r: [0, 0.25, 0.4], s: [0.95, 0.05, 0.42], o: 1 },
-    { g: 'box', c: '#bf3428', p: [-0.62, 1.2, -0.12], r: [0, -0.25, -0.4], s: [0.95, 0.05, 0.42], o: 1 },
+    { g: 'box', c: '#bf3428', p: [0.62, 1.2, -0.12], r: [0, 0.25, 0.4], s: [0.95, 0.05, 0.42] },
+    { g: 'box', c: '#bf3428', p: [-0.62, 1.2, -0.12], r: [0, -0.25, -0.4], s: [0.95, 0.05, 0.42] },
     { g: 'box', c: '#8a2220', p: [0, 0.6, -0.35], r: [-0.6, 0, 0], s: [0.3, 0.04, 0.45] },
     { g: 'bow', c: '#e3c26c', p: [0, 1.05, 0.42], r: [0, 0, Math.PI / 2], s: [0.42, 0.42, 0.42] },
     { g: 'sphere', c: '#ff4a2a', p: [0.08, 1.62, 0.18], s: [0.04, 0.04, 0.03], glow: 1 },
   ] },
   elite: { max: 4, shadow: 1.4, parts: [
-    { g: 'sphere', c: '#d6a83e', p: [0, 1.0, 0], s: [0.92, 0.72, 1.3], o: 1 },
-    { g: 'box', c: '#7d5c22', p: [0.82, 1.0, 0], s: [0.16, 0.56, 1.1], o: 1 },
-    { g: 'box', c: '#7d5c22', p: [-0.82, 1.0, 0], s: [0.16, 0.56, 1.1], o: 1 },
-    { g: 'box', c: '#a8782c', p: [0, 1.1, 1.35], s: [0.72, 0.62, 0.7], o: 1 },
-    { g: 'cone', c: '#fff4c8', p: [0.26, 1.42, 1.72], r: [1.0, 0, -0.25], s: [0.13, 0.75, 0.13], o: 1 },
-    { g: 'cone', c: '#fff4c8', p: [-0.26, 1.42, 1.72], r: [1.0, 0, 0.25], s: [0.13, 0.75, 0.13], o: 1 },
-    { g: 'cone', c: '#ffe27a', p: [0, 1.95, 0.2], s: [0.14, 0.45, 0.14], o: 1 },
+    { g: 'sphere', c: '#d6a83e', p: [0, 1.0, 0], s: [0.92, 0.72, 1.3] },
+    { g: 'box', c: '#7d5c22', p: [0.82, 1.0, 0], s: [0.16, 0.56, 1.1] },
+    { g: 'box', c: '#7d5c22', p: [-0.82, 1.0, 0], s: [0.16, 0.56, 1.1] },
+    { g: 'box', c: '#a8782c', p: [0, 1.1, 1.35], s: [0.72, 0.62, 0.7] },
+    { g: 'cone', c: '#fff4c8', p: [0.26, 1.42, 1.72], r: [1.0, 0, -0.25], s: [0.13, 0.75, 0.13] },
+    { g: 'cone', c: '#fff4c8', p: [-0.26, 1.42, 1.72], r: [1.0, 0, 0.25], s: [0.13, 0.75, 0.13] },
+    { g: 'cone', c: '#ffe27a', p: [0, 1.95, 0.2], s: [0.14, 0.45, 0.14] },
     { g: 'cone', c: '#ffe27a', p: [0.38, 1.85, 0.0], r: [0, 0, -0.3], s: [0.12, 0.38, 0.12] },
     { g: 'cone', c: '#ffe27a', p: [-0.38, 1.85, 0.0], r: [0, 0, 0.3], s: [0.12, 0.38, 0.12] },
     { g: 'cone', c: '#ffe27a', p: [0, 1.82, -0.5], r: [-0.3, 0, 0], s: [0.12, 0.36, 0.12] },
@@ -161,18 +162,18 @@ const FIGURES = {
     { g: 'cyl', c: '#5e4118', p: [-0.55, 0.38, -0.7], s: [0.2, 0.76, 0.2] },
   ] },
   boss: { max: 1, shadow: 1.6, parts: [
-    { g: 'cyl', c: '#e6dfcc', p: [0.38, 0.7, 0], s: [0.3, 1.4, 0.3], o: 1 },
-    { g: 'cyl', c: '#e6dfcc', p: [-0.38, 0.7, 0], s: [0.3, 1.4, 0.3], o: 1 },
-    { g: 'cone', c: '#d8b65a', p: [0, 1.6, 0], s: [1.05, 1.2, 1.05], o: 1 },
-    { g: 'box', c: '#f2ecda', p: [0, 2.55, 0], s: [1.25, 1.1, 0.72], o: 1 },
-    { g: 'box', c: '#2e3f82', p: [0, 2.2, -0.48], r: [0.18, 0, 0], s: [1.3, 2.3, 0.07], o: 1 },
-    { g: 'sphere', c: '#c99f40', p: [0.85, 2.95, 0], s: [0.42, 0.36, 0.42], o: 1 },
-    { g: 'sphere', c: '#c99f40', p: [-0.85, 2.95, 0], s: [0.42, 0.36, 0.42], o: 1 },
-    { g: 'sphere', c: '#f6f0e0', p: [0, 3.45, 0.02], s: [0.36, 0.38, 0.36], o: 1 },
+    { g: 'cyl', c: '#e6dfcc', p: [0.38, 0.7, 0], s: [0.3, 1.4, 0.3] },
+    { g: 'cyl', c: '#e6dfcc', p: [-0.38, 0.7, 0], s: [0.3, 1.4, 0.3] },
+    { g: 'cone', c: '#d8b65a', p: [0, 1.6, 0], s: [1.05, 1.2, 1.05] },
+    { g: 'box', c: '#f2ecda', p: [0, 2.55, 0], s: [1.25, 1.1, 0.72] },
+    { g: 'box', c: '#2e3f82', p: [0, 2.2, -0.48], r: [0.18, 0, 0], s: [1.3, 2.3, 0.07] },
+    { g: 'sphere', c: '#c99f40', p: [0.85, 2.95, 0], s: [0.42, 0.36, 0.42] },
+    { g: 'sphere', c: '#c99f40', p: [-0.85, 2.95, 0], s: [0.42, 0.36, 0.42] },
+    { g: 'sphere', c: '#f6f0e0', p: [0, 3.45, 0.02], s: [0.36, 0.38, 0.36] },
     { g: 'box', c: '#2a2240', p: [0, 3.45, 0.3], s: [0.42, 0.1, 0.12] },
     { g: 'halo', c: '#ffe28a', p: [0, 3.55, -0.55], s: [1.05, 1.05, 1.05], glow: 1, spin: 0.8 },
     { g: 'cyl', c: '#7e5f34', p: [1.2, 2.3, 0.35], s: [0.06, 4.2, 0.06] },
-    { g: 'cone', c: '#ffd860', p: [1.2, 4.6, 0.35], s: [0.16, 0.6, 0.16], o: 1 },
+    { g: 'cone', c: '#ffd860', p: [1.2, 4.6, 0.35], s: [0.16, 0.6, 0.16] },
     { g: 'cyl', c: '#e6dfcc', p: [1.0, 2.6, 0.2], r: [0.4, 0, 0.5], s: [0.17, 0.8, 0.17] },
   ] },
 };
@@ -223,13 +224,9 @@ function initRender(hudCanvas) {
   const camera = new THREE.PerspectiveCamera(CAM.fov, W / H, 0.5, 260);
   R3 = { gl, renderer, scene, camera, geos: {}, cache: {}, t: 0 };
 
-  // Toon gradient: three bands, the hand-painted look.
-  const gc = document.createElement('canvas'); gc.width = 3; gc.height = 1;
-  const gg = gc.getContext('2d'); ['#7a7a7a', '#c4c4c4', '#ffffff'].forEach((c, i) => { gg.fillStyle = c; gg.fillRect(i, 0, 1, 1); });
-  const grad = new THREE.CanvasTexture(gc); grad.minFilter = grad.magFilter = THREE.NearestFilter; grad.generateMipmaps = false;
-  R3.toon = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad });
+  // Lit, smoothly shaded: the turn from light to shade is continuous (art bible 1: no cel bands, no outlines).
+  R3.lit = new THREE.MeshLambertMaterial({ color: 0xffffff });
   R3.glow = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  R3.outline = new THREE.MeshBasicMaterial({ color: 0x1c1626, side: THREE.BackSide });
 
   const G = R3.geos;
   G.sphere = new THREE.SphereGeometry(1, 14, 10); G.box = new THREE.BoxGeometry(1, 1, 1);
@@ -242,9 +239,11 @@ function initRender(hudCanvas) {
   G.blade = new THREE.TorusGeometry(0.55, 0.1, 4, 14, 2.2).rotateX(-Math.PI / 2);
   G.ringUnit = new THREE.RingGeometry(0.86, 1, 64).rotateX(-Math.PI / 2);
 
-  // Lights and sky.
-  R3.hemi = new THREE.HemisphereLight(0xffffff, 0xa8b0cc, 1.4); scene.add(R3.hemi);
-  R3.sun = new THREE.DirectionalLight(0xffffff, 0.85); R3.sun.position.set(-6, 14, 5); scene.add(R3.sun);
+  // Lights and sky: a warm low-side key, a cool fill from sky and clouds, and a cool rim from
+  // behind that lifts each figure off the ground.
+  R3.hemi = new THREE.HemisphereLight(0xffffff, 0x8f9cc8, 0.85); scene.add(R3.hemi);
+  R3.sun = new THREE.DirectionalLight(0xfff0d8, 1.9); R3.sun.position.set(-7, 11, 9); scene.add(R3.sun);
+  R3.rim = new THREE.DirectionalLight(0xbfd4ff, 0.7); R3.rim.position.set(7, 6, -11); scene.add(R3.rim);
   scene.fog = new THREE.Fog(0xd8d4e8, 45, 110);
 
   buildArena();
@@ -253,12 +252,12 @@ function initRender(hudCanvas) {
 }
 
 function buildArena() {
-  const S = R3.scene, toon = R3.toon;
+  const S = R3.scene;
   R3.stoneTex = makeTex(512, paintStone);
   R3.cloudTex = makeTex(256, paintCloud, 10);
   R3.cloudTex2 = makeTex(256, paintCloud, 4);
-  const groundMat = new THREE.MeshToonMaterial({ color: 0xefe9d8, map: R3.stoneTex, gradientMap: toon.gradientMap });
-  const sideMat = new THREE.MeshToonMaterial({ color: 0xb8b0a0, map: R3.stoneTex, gradientMap: toon.gradientMap, side: THREE.DoubleSide });
+  const groundMat = new THREE.MeshLambertMaterial({ color: 0xefe9d8, map: R3.stoneTex });
+  const sideMat = new THREE.MeshLambertMaterial({ color: 0xb8b0a0, map: R3.stoneTex, side: THREE.DoubleSide });
   const trimMat = new THREE.MeshBasicMaterial({ color: 0xd9b45a });
   const seaMat = new THREE.MeshBasicMaterial({ color: 0xf6f1e6, map: R3.cloudTex, fog: true });
   const gapMat = new THREE.MeshBasicMaterial({ color: 0xf6f1e6, map: R3.cloudTex2, transparent: true, opacity: 0.92 });
@@ -293,13 +292,12 @@ function buildArena() {
     }
   }
   // The sundial and its gnomon; the shadow turns with the stage clock.
-  const dialMat = new THREE.MeshToonMaterial({ color: 0xffffff, map: makeTex(256, paintDial), gradientMap: toon.gradientMap });
-  const dial = new THREE.Mesh(new THREE.CylinderGeometry(3.3, 3.6, 0.35, 48), [new THREE.MeshToonMaterial({ color: 0x9a7a3a, gradientMap: toon.gradientMap }), dialMat, dialMat]);
+  const dialMat = new THREE.MeshLambertMaterial({ color: 0xffffff, map: makeTex(256, paintDial) });
+  const dial = new THREE.Mesh(new THREE.CylinderGeometry(3.3, 3.6, 0.35, 48), [new THREE.MeshLambertMaterial({ color: 0x9a7a3a }), dialMat, dialMat]);
   dial.position.y = 0.17; S.add(dial);
   const gshape = new THREE.Shape(); gshape.moveTo(0, 0); gshape.lineTo(2.4, 0); gshape.lineTo(0, 2.0); gshape.lineTo(0, 0);
-  const gnomon = new THREE.Mesh(new THREE.ExtrudeGeometry(gshape, { depth: 0.18, bevelEnabled: false }), new THREE.MeshToonMaterial({ color: 0xe8d090, gradientMap: toon.gradientMap }));
+  const gnomon = new THREE.Mesh(new THREE.ExtrudeGeometry(gshape, { depth: 0.18, bevelEnabled: false }), new THREE.MeshLambertMaterial({ color: 0xe8d090 }));
   gnomon.rotation.y = -Math.PI / 2; gnomon.position.set(-0.09, 0.34, 0); S.add(gnomon);
-  const ol = new THREE.Mesh(gnomon.geometry, R3.outline); ol.scale.setScalar(1.04); gnomon.add(ol);
   const sh = new THREE.Shape(); sh.moveTo(-0.25, 0); sh.lineTo(0.25, 0); sh.lineTo(0, 3.0); sh.lineTo(-0.25, 0);
   R3.dialShadow = new THREE.Mesh(new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x2a1f3a, transparent: true, opacity: 0.55, depthWrite: false }));
   R3.dialShadow.position.y = 0.36; S.add(R3.dialShadow);
@@ -307,8 +305,8 @@ function buildArena() {
   R3.fieldShade = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0x3a2a5a, transparent: true, opacity: 0.08, depthWrite: false }));
   R3.fieldShade.position.y = 0.02; R3.fieldShade.renderOrder = 1; S.add(R3.fieldShade); R3.shadeArc = -1;
   // Twelve shadow gates on the rim.
-  const pillarMat = new THREE.MeshToonMaterial({ color: 0xf2eee2, gradientMap: toon.gradientMap });
-  const capMat = new THREE.MeshToonMaterial({ color: 0xd2a848, gradientMap: toon.gradientMap });
+  const pillarMat = new THREE.MeshLambertMaterial({ color: 0xf2eee2 });
+  const capMat = new THREE.MeshLambertMaterial({ color: 0xd2a848 });
   R3.gates = [];
   for (let k = 0; k < 12; k++) {
     const a = k / 12 * Math.PI * 2, grp = new THREE.Group();
@@ -336,18 +334,11 @@ function buildFigures() {
     for (const p of f.parts) {
       const rr = p.r || [0, 0, 0];
       const local = trs(p.p[0], p.p[1], p.p[2], rr[0], rr[1], rr[2], p.s[0], p.s[1], p.s[2]).clone();
-      const mesh = new THREE.InstancedMesh(R3.geos[p.g], p.glow ? R3.glow : R3.toon, f.max); mesh.frustumCulled = false; mesh.count = 0;
+      const mesh = new THREE.InstancedMesh(R3.geos[p.g], p.glow ? R3.glow : R3.lit, f.max); mesh.frustumCulled = false; mesh.count = 0;
       const base = C(p.c);
       for (let i = 0; i < f.max; i++) mesh.setColorAt(i, base);
       R3.scene.add(mesh);
-      let outline = null;
-      if (p.o) {
-        const k = 1.12, add = 0.035;
-        const ol = trs(p.p[0], p.p[1], p.p[2], rr[0], rr[1], rr[2], p.s[0] * k + add, p.s[1] * k + add, p.s[2] * k + add).clone();
-        outline = { mesh: new THREE.InstancedMesh(R3.geos[p.g], R3.outline, f.max), local: ol };
-        outline.mesh.frustumCulled = false; outline.mesh.count = 0; R3.scene.add(outline.mesh);
-      }
-      parts.push({ spec: p, mesh, local, outline, base });
+      parts.push({ spec: p, mesh, local, base });
     }
     R3.batches[kind] = { parts, f };
   }
@@ -362,7 +353,7 @@ function drawFigures(list, t) {
   R3.shadows.begin();
   for (const kind in R3.batches) {
     const B = R3.batches[kind], arr = byKind[kind] || [], n = Math.min(arr.length, B.f.max);
-    for (const P of B.parts) { P.mesh.count = n; if (P.outline) P.outline.mesh.count = n; }
+    for (const P of B.parts) P.mesh.count = n;
     for (let i = 0; i < n; i++) {
       const e = arr[i], s = e.s || 1, sq = e.squash || 1;
       _m.copy(trs(e.x, e.bob || 0, e.z, 0, e.yaw || 0, 0, s, s * sq, s));
@@ -378,12 +369,10 @@ function drawFigures(list, t) {
         if (e.tint) _c.lerp(e.tint, e.tintK || 0.35);
         if (e.flash) _c.lerp(WHITE, e.flash);
         P.mesh.setColorAt(i, _c);
-        if (P.outline) { _m2.multiplyMatrices(_m, P.spec.spin ? local : P.outline.local); P.outline.mesh.setMatrixAt(i, _m2); }
       }
     }
     for (const P of B.parts) {
       P.mesh.instanceMatrix.needsUpdate = true; if (P.mesh.instanceColor) P.mesh.instanceColor.needsUpdate = true;
-      if (P.outline) P.outline.mesh.instanceMatrix.needsUpdate = true;
     }
   }
   R3.shadows.end();
@@ -396,10 +385,10 @@ function buildEffects() {
   E.sword = new InstPool(G.octa, new THREE.MeshBasicMaterial({ color: 0xffffff }), 120, 3);
   E.blade = new InstPool(G.blade, add(0xffffff, 0.9), 16, 3);
   E.ball = new InstPool(G.sphere, new THREE.MeshBasicMaterial({ color: 0xffffff }), 40, 3);
-  E.gem = new InstPool(G.octa, new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: R3.toon.gradientMap, emissive: 0x303020 }), 500, 2);
-  E.pill = new InstPool(G.capsule, new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: R3.toon.gradientMap }), 20, 2);
-  E.spike = new InstPool(G.cone, new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: R3.toon.gradientMap }), 120, 2);
-  E.plate = new InstPool(G.box, new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: R3.toon.gradientMap, transparent: true, opacity: 0.85 }), 8, 3);
+  E.gem = new InstPool(G.octa, new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x303020 }), 500, 2);
+  E.pill = new InstPool(G.capsule, new THREE.MeshLambertMaterial({ color: 0xffffff }), 20, 2);
+  E.spike = new InstPool(G.cone, new THREE.MeshLambertMaterial({ color: 0xffffff }), 120, 2);
+  E.plate = new InstPool(G.box, new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 }), 8, 3);
   E.bolt = new InstPool(G.cyl, add(0xffffff, 1), 260, 4);
   E.flame = new InstPool(G.cone, add(0xffffff, 0.9), 300, 4);
   E.arrow = new InstPool(G.octa, new THREE.MeshBasicMaterial({ color: 0xffffff }), 120, 21);
@@ -409,11 +398,10 @@ function buildEffects() {
   E.friendly = new MeshPool(add(0xffffff, 0.5), 2);
   E.zone = new MeshPool(new THREE.MeshBasicMaterial({ color: 0xffffff, map: makeTex(256, paintZone), transparent: true, opacity: 0.4, depthWrite: false }), 1);
   // Enemy warnings: solid outline + countdown that closes in. Drawn over everything.
-  const warn = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, depthTest: false });
-  E.warnFill = new MeshPool(warn(0xff3a1e, 0.16), 19);
-  E.warnLine = new InstPool(G.flat, warn(0xffffff, 0.95), 400, 22);
-  E.warnRing = new MeshPool(warn(0xff3a1e, 0.95), 22);
-  E.hazard = new MeshPool(warn(0xff4a24, 0.85), 21);
+  const warn = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, depthTest: false, fog: false });
+  E.warnFill = new MeshPool(warn(0xd8112b, 0.16), 19);
+  E.warnLine = new InstPool(G.flat, warn(0xffffff, 1), 900, 22);
+  E.warnRing = new MeshPool(warn(0xffffff, 1), 22);
 }
 
 function ringGeo(r0, r1, th0 = 0, thl = Math.PI * 2) {
@@ -421,7 +409,7 @@ function ringGeo(r0, r1, th0 = 0, thl = Math.PI * 2) {
   let g = R3.cache[key];
   if (!g) {
     g = new THREE.RingGeometry(Math.max(0, r0), r1, Math.max(12, Math.round(64 * thl / 6.283)), 1, th0, thl).rotateX(-Math.PI / 2);
-    const keys = Object.keys(R3.cache); if (keys.length > 400) { for (const k of keys.slice(0, 100)) { R3.cache[k].dispose(); delete R3.cache[k]; } }
+    const keys = Object.keys(R3.cache); if (keys.length > 1200) { for (const k of keys.slice(0, 300)) { R3.cache[k].dispose(); delete R3.cache[k]; } }
     R3.cache[key] = g;
   }
   return g;
@@ -440,13 +428,47 @@ function warnBar(x0, z0, x1, z1, th, color) {
   const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz) || 0.001;
   R3.fx.warnLine.add(trs((x0 + x1) / 2, 0.06, (z0 + z1) / 2, 0, Math.atan2(dx, dz), 0, th, 1, len + th), color);
 }
-const WARN_RED = new THREE.Color('#ff3218'), WARN_HOT = new THREE.Color('#fff0c0');
+const WARN_RED = new THREE.Color('#d8112b'), WARN_HOT = new THREE.Color('#fff0c0');
+// An enemy warning's border, from outside in: dark edge, red, white liner (art bible 4). The red
+// line's outer side is the exact reach of the hit; the dark edge lies outside it.
+// Each band: [inset of its outer side, inset of its inner side, colour], in metres.
+const WARN_BANDS = [[-0.10, 0, new THREE.Color('#1f2a36')], [0, 0.14, WARN_RED], [0.14, 0.24, new THREE.Color('#fff6ee')]];
+const WARN_IN = 0.24; // where the inside of the border begins
+function warnRingBand(x, z, r0, r1, color, arc, dir) {
+  if (r1 <= 0.01) return;
+  const m = R3.fx.warnRing.get(arc ? sectorCached(Math.max(0, r0), r1, arc) : ringGeo(Math.max(0, r0), r1));
+  m.position.set(x, 0.07, z); if (arc) m.rotation.y = dir; m.material.color.copy(color); m.material.opacity = 1;
+}
+// A circular border at radius r. side 1: the danger is inside r; -1: the danger is outside it.
+function warnCircle(x, z, r, side = 1) {
+  for (const [a, b, c] of WARN_BANDS) warnRingBand(x, z, side > 0 ? r - b : r + a, side > 0 ? r - a : r + b, c);
+}
+// A rectangular border: from (x,z) along (dx,dz) for len, w wide.
+function warnRect(x, z, dx, dz, len, w) {
+  const at = (u, v) => [x + dx * u - dz * v, z + dz * u + dx * v];
+  for (const [a, b, c] of WARN_BANDS) {
+    const m = (a + b) / 2, th = b - a, hw = w / 2 - m;
+    const P = [at(m, hw), at(len - m, hw), at(len - m, -hw), at(m, -hw)];
+    for (let i = 0; i < 4; i++) { const p = P[i], n = P[(i + 1) % 4]; warnBar(p[0], p[1], n[0], n[1], th, c); }
+  }
+}
+// A fan-shaped border: apex (x,z), radius r, arc wide, centred on dir.
+function warnFan(x, z, r, arc, dir) {
+  for (const [a, b, c] of WARN_BANDS) {
+    const m = (a + b) / 2, u0 = m / Math.tan(arc / 2);
+    for (const s of [-1, 1]) {
+      const aa = dir + s * arc / 2, ux = Math.sin(aa), uz = Math.cos(aa), nx = -uz * s, nz = ux * s; // n points into the fan
+      warnBar(x + ux * u0 + nx * m, z + uz * u0 + nz * m, x + ux * (r - m) + nx * m, z + uz * (r - m) + nz * m, b - a, c);
+    }
+    warnRingBand(x, z, r - b, r - a, c, arc - 2 * m / r, dir);
+  }
+}
 
 function applyWorldLook(w) {
   if (!R3 || R3.failed) return;
   R3.scene.background = skyTex(w.sky[0], w.sky[1]);
   R3.scene.fog.color.set(w.fog);
-  R3.mats.groundMat.color.set(w.ground); R3.mats.trimMat.color.set(w.trim);
+  R3.mats.groundMat.color.set(w.ground); R3.mats.sideMat.color.set(w.side || '#b8b0a0'); R3.mats.trimMat.color.set(w.trim);
   R3.mats.seaMat.color.set(w.cloud); R3.mats.gapMat.color.set(w.cloud).lerp(new THREE.Color('#7f90c0'), 0.4);
   R3.hemi.color.set(w.light);
 }

@@ -120,7 +120,7 @@ const YAO_NAMES = ['初爻', '二爻', '三爻', '四爻', '五爻', '上爻'];
 const WORLDS = {
   '111111': { name: '九霄天域', law: 'qian', lawText: '天行健：連續移動 3 秒後，移速 +15%、閃避恢復加快',
     act: '移動清怪，按空白鍵閃避', touchAct: '左側拖曳移動，右下按鈕閃避',
-    sky: ['#2a3f7a', '#f3d79a'], ground: '#efe9d8', trim: '#d9b45a', cloud: '#f6f1e6', light: '#fff4dc', fog: '#d8d4e8' },
+    sky: ['#2a3f7a', '#f3d79a'], ground: '#b5d6fb', side: '#8aa3b8', trim: '#d9b45a', cloud: '#f6f1e6', light: '#fff4dc', fog: '#d8d4e8' },
   '011111': { name: '風起之野', law: 'wind', lawText: '風遇：每 8 秒颳 3 秒強風，地面箭頭指出風向，人和怪都被吹動',
     act: '迎風走位，別被吹進怪群', touchAct: '迎風走位，別被吹進怪群',
     sky: ['#1f5a5a', '#c8f0d8'], ground: '#e2efe2', trim: '#5fbf90', cloud: '#e6f6ee', light: '#efffef', fog: '#cfe6dc', opening: '追兵順風而來，移速 +15%' },

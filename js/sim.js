@@ -173,8 +173,10 @@ function spawner(dt) {
   }
 }
 
-function hazardLane(e, len, w, dur, kind) {
-  const hz = { type: 'lane', x: e.x, z: e.z, dx: e.dirX, dz: e.dirZ, len, w, t: 0, dur, owner: e.id, kind };
+// len and w feed the dodge credit (inLane). drawLen and drawW are the reach of the hit test, which
+// the warning draws, so its red line shows exactly where the attack lands.
+function hazardLane(e, len, w, dur, kind, drawLen, drawW) {
+  const hz = { type: 'lane', x: e.x, z: e.z, dx: e.dirX, dz: e.dirZ, len, w, drawLen, drawW, t: 0, dur, owner: e.id, kind };
   state.hazards.push(hz); return hz;
 }
 
@@ -209,7 +211,7 @@ function updateEnemy(e, dt) {
       if (d > keep + 1) { mx = dx / d; mz = dz / d; } else if (d < keep - 1.5) { mx = -dx / d; mz = -dz / d; } else { mx = -dz / d * side; mz = dx / d * side; }
       if (e.st <= 0 && d < keep + 4 && !stunned) {
         e.mode = 'aim'; e.st = tune.archerAim; e.dirX = dx / d; e.dirZ = dz / d;
-        e.hz = hazardLane(e, 14, 0.55, tune.archerAim, 'bolt');
+        e.hz = hazardLane(e, 14, 0.55, tune.archerAim, 'bolt', 14, 1.1);
       }
     } else if (e.mode === 'aim') {
       if (e.hz) { e.hz.x = e.x; e.hz.z = e.z; }
@@ -225,7 +227,7 @@ function updateEnemy(e, dt) {
       mx = dx / d; mz = dz / d;
       if (d < tune.chargeRange + (k === 'elite' ? 2 : 0) && e.st <= 0 && !stunned) {
         e.mode = 'wind'; e.st = windup; e.dirX = dx / d; e.dirZ = dz / d; e.credit = false; e.hitP = false;
-        e.hz = hazardLane(e, cdist + e.r, e.r * 2 + 0.6, windup, 'charge'); sfx('warn');
+        e.hz = hazardLane(e, cdist + e.r, e.r * 2 + 0.6, windup, 'charge', cdist + e.r + 0.45, (e.r + 0.45) * 2); sfx('warn');
       }
     } else if (e.mode === 'wind') {
       e.yaw = Math.atan2(e.dirX, e.dirZ);
@@ -246,7 +248,7 @@ function updateEnemy(e, dt) {
     } else if (e.mode === 'rest') { if (e.st <= 0) { e.mode = 'move'; e.st = 0.6 + rng() * 0.8; } }
     if (e.mode === 'move' && k === 'elite' && e.combo === 1 && e.st <= 0 && !stunned) {
       e.mode = 'wind'; e.st = 0.7; e.dirX = dx / d; e.dirZ = dz / d; e.credit = false; e.hitP = false;
-      e.hz = hazardLane(e, cdist + e.r, e.r * 2 + 0.6, 0.7, 'charge'); sfx('warn');
+      e.hz = hazardLane(e, cdist + e.r, e.r * 2 + 0.6, 0.7, 'charge', cdist + e.r + 0.45, (e.r + 0.45) * 2); sfx('warn');
     }
   } else if (k === 'boss') updateBoss(e, dt, dx, dz, d);
   // Wind law moves everyone.
@@ -269,7 +271,7 @@ function updateBoss(e, dt, dx, dz, d) {
     if (e.st <= 0) {
       const atk = BOSS_ATTACKS[e.atk % 3]; e.atk += 1 + (rng() < 0.3 ? 1 : 0);
       e.dirX = dx / d; e.dirZ = dz / d; e.yaw = Math.atan2(dx, dz); e.credit = false; e.hitP = false;
-      if (atk === 'charge') { e.mode = 'bwind'; e.st = tune.bossWindup; e.hz = hazardLane(e, 16, 3.2, tune.bossWindup, 'charge'); }
+      if (atk === 'charge') { e.mode = 'bwind'; e.st = tune.bossWindup; e.hz = hazardLane(e, 16, 3.2, tune.bossWindup, 'charge', 16 + e.r + 1.2, (e.r + 1.2) * 2); }
       else if (atk === 'fan') {
         e.mode = 'bfan'; e.st = 1.3;
         e.hz = { type: 'wedge', x: e.x, z: e.z, dir: Math.atan2(dx, dz), arc: tune.fanAngle * Math.PI / 180, r: tune.fanRange, t: 0, dur: 1.3, owner: e.id };

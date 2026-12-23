@@ -458,30 +458,29 @@ function renderWorld() {
     F.arrow.add(trs(b.x, 1.1, b.z, 0, yaw, 0, 0.13, 0.13, 0.6), col('#ff4a24'));
     F.arrowRim.add(trs(b.x, 1.1, b.z, 0, yaw, 0, 0.2, 0.2, 0.72), null);
   }
-  // Enemy warnings: a solid outline, and a countdown line that closes in.
+  // Enemy warnings: a three-layer border at the reach of the hit, and a countdown line that closes in.
   for (const h of state.hazards) {
     const k = clamp(h.t / (h.dur || 1), 0, 1);
     if (h.type === 'lane') {
-      const px2 = -h.dz, pz2 = h.dx, hw = h.w / 2, ex = h.x + h.dx * h.len, ez = h.z + h.dz * h.len;
-      const A = [h.x + px2 * hw, h.z + pz2 * hw], B = [h.x - px2 * hw, h.z - pz2 * hw], Cc = [ex - px2 * hw, ez - pz2 * hw], D = [ex + px2 * hw, ez + pz2 * hw];
-      const th = h.kind === 'bolt' ? 0.08 : 0.14;
-      warnBar(A[0], A[1], D[0], D[1], th, WARN_RED); warnBar(B[0], B[1], Cc[0], Cc[1], th, WARN_RED);
-      warnBar(A[0], A[1], B[0], B[1], th, WARN_RED); warnBar(D[0], D[1], Cc[0], Cc[1], th, WARN_RED);
-      if (k < 1) { const iw = hw * (1 - k); for (const s of [-1, 1]) warnBar(h.x + px2 * iw * s, h.z + pz2 * iw * s, ex + px2 * iw * s, ez + pz2 * iw * s, th * 0.8, WARN_HOT); }
-      const m = F.warnFill.get(G.flat); m.position.set((h.x + ex) / 2, 0.04, (h.z + ez) / 2); m.rotation.y = Math.atan2(h.dx, h.dz); m.scale.set(h.w, 1, h.len);
+      const px2 = -h.dz, pz2 = h.dx, ex = h.x + h.dx * h.drawLen, ez = h.z + h.dz * h.drawLen;
+      warnRect(h.x, h.z, h.dx, h.dz, h.drawLen, h.drawW);
+      if (k < 1) { const ci = WARN_IN + 0.06, iw = (h.drawW / 2 - WARN_IN) * (1 - k); for (const s of [-1, 1]) warnBar(h.x + h.dx * ci + px2 * iw * s, h.z + h.dz * ci + pz2 * iw * s, ex - h.dx * ci + px2 * iw * s, ez - h.dz * ci + pz2 * iw * s, h.kind === 'bolt' ? 0.06 : 0.11, WARN_HOT); }
+      const m = F.warnFill.get(G.flat); m.position.set((h.x + ex) / 2, 0.04, (h.z + ez) / 2); m.rotation.y = Math.atan2(h.dx, h.dz); m.scale.set(h.drawW, 1, h.drawLen);
       m.material.opacity = k >= 1 ? 0.32 : 0.12 + 0.12 * k;
     } else if (h.type === 'wedge') {
-      for (const s of [-1, 1]) { const aa = h.dir + s * h.arc / 2; warnBar(h.x, h.z, h.x + Math.sin(aa) * h.r, h.z + Math.cos(aa) * h.r, 0.14, WARN_RED); }
-      const o = F.warnRing.get(sectorCached(q(h.r - 0.16), q(h.r), h.arc)); o.position.set(h.x, 0.07, h.z); o.rotation.y = h.dir; o.material.color.copy(WARN_RED);
-      const rr = Math.max(0.3, h.r * (1 - k));
-      const c2 = F.warnRing.get(sectorCached(q(Math.max(0, rr - 0.12)), q(rr), h.arc)); c2.position.set(h.x, 0.07, h.z); c2.rotation.y = h.dir; c2.material.color.copy(WARN_HOT);
-      const m = F.warnFill.get(sectorCached(0, q(h.r), h.arc)); m.position.set(h.x, 0.04, h.z); m.rotation.y = h.dir; m.material.opacity = 0.12 + 0.12 * k;
+      warnFan(h.x, h.z, h.r, h.arc, h.dir);
+      const rr = q(Math.max(0.3, (h.r - WARN_IN) * (1 - k)));
+      warnRingBand(h.x, h.z, rr - 0.12, rr, WARN_HOT, h.arc, h.dir);
+      const m = F.warnFill.get(sectorCached(0, h.r, h.arc)); m.position.set(h.x, 0.04, h.z); m.rotation.y = h.dir; m.material.opacity = 0.12 + 0.12 * k;
     } else if (h.type === 'circle') {
-      const o = F.warnRing.get(ringGeo(q(h.r - 0.16), q(h.r))); o.position.set(h.x, 0.07, h.z); o.material.color.copy(WARN_RED);
-      const rr = Math.max(0.3, h.r * (1 - k));
-      const c2 = F.warnRing.get(ringGeo(q(Math.max(0, rr - 0.14)), q(rr))); c2.position.set(h.x, 0.07, h.z); c2.material.color.copy(WARN_HOT);
-    } else if (h.type === 'wave') {
-      const m = F.hazard.get(ringGeo(q(Math.max(0, h.r - 0.5)), q(h.r + 0.5))); m.position.set(h.x, 0.1, h.z); m.material.opacity = 0.8;
+      warnCircle(h.x, h.z, h.r);
+      const rr = q(Math.max(0.3, (h.r - WARN_IN) * (1 - k)));
+      warnRingBand(h.x, h.z, rr - 0.14, rr, WARN_HOT);
+    } else if (h.type === 'wave') { // a travelling ring: bordered on both sides, red between
+      const r = q(h.r), hw = 0.55;
+      warnCircle(h.x, h.z, r + hw);
+      if (r > hw) warnCircle(h.x, h.z, r - hw, -1);
+      const m = F.warnFill.get(ringGeo(Math.max(0, r - hw), r + hw)); m.position.set(h.x, 0.05, h.z); m.material.opacity = 0.55;
     }
   }
   // World law visuals.
@@ -502,7 +501,7 @@ function renderWorld() {
     R3.voidRing.visible = state.radius < ARENA.outer - 0.05;
     const next = Math.max(tune.crumbleTo, state.radius - (ARENA.outer - tune.crumbleTo) / tune.stageTime * 6);
     if (state.phase === 'horde' && next < state.radius - 0.05) {
-      const o = F.warnRing.get(ringGeo(q(next - 0.16), q(next))); o.position.set(0, 0.07, 0); o.material.color.copy(WARN_RED);
+      warnCircle(0, 0, q(next), -1); // the danger is outside this ring
     }
   } else R3.voidRing.visible = false;
   for (const k in F) F[k].end();
