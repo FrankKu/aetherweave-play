@@ -75,14 +75,14 @@ function drawHud() {
   bar(0, 0, W, 6, state.xp / state.need, '#ffe08a', 'rgba(20,16,34,0.5)');
   // Left: life, shield, dodges, level.
   panel(12, 14, 300 * U, 104 * U);
-  text(`生命 ${Math.ceil(p.hp)}/${p.maxHp}`, 26, 32 * U, 17 * U, PAPER, 'left');
+  text(`生命 ${Math.ceil(p.hp)}/${Math.round(p.maxHp)}`, 26, 32 * U, 17 * U, PAPER, 'left');
   bar(26, 44 * U, 270 * U, 14 * U, p.hp / p.maxHp, p.hp / p.maxHp < 0.3 ? '#ff6a4a' : '#7ee08a');
-  if (p.shield > 0 || has('gen')) {
-    const cap = tune.genShieldCap + (br('gen_armor') ? 18 : 0);
-    bar(26, 60 * U, 270 * U * Math.min(1, cap / p.maxHp), 6 * U, p.shield / Math.max(1, cap), '#cbbca4', 'rgba(255,255,255,0.08)');
+  if (p.shield > 0 || br('kun_shield')) {
+    const cap = shieldCap();
+    bar(26, 60 * U, 270 * U * Math.min(1, cap / p.maxHp), 6 * U, p.shield / cap, '#cbbca4', 'rgba(255,255,255,0.08)');
   }
   text('閃避', 26, 84 * U, 17 * U, PAPER, 'left');
-  for (let i = 0; i < tune.dodgeCharges; i++) {
+  for (let i = 0; i < dodgeMax(); i++) {
     const x = 80 * U + i * 26 * U, y = 84 * U, full = i < p.charges;
     diamond(x, y, 10 * U, full ? '#9fe8ff' : null, full ? '#e8fbff' : 'rgba(255,255,255,0.4)');
     if (i === p.charges) { const k = p.rech / tune.dodgeRecharge; ctx.save(); ctx.beginPath(); ctx.rect(x - 9 * U, y + 10 * U - 20 * U * k, 18 * U, 20 * U * k); ctx.clip(); diamond(x, y, 10 * U, 'rgba(159,232,255,0.45)'); ctx.restore(); }
@@ -178,21 +178,25 @@ function drawTouch() {
   ctx.fillStyle = 'rgba(120,200,255,0.18)'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, TAU); ctx.fill();
   ctx.strokeStyle = 'rgba(200,240,255,0.7)'; ctx.lineWidth = 3; ctx.stroke();
   text('閃避', b.x, b.y - 8, 24, PAPER);
-  for (let i = 0; i < tune.dodgeCharges; i++) diamond(b.x - 14 + i * 28, b.y + 26, 9, i < p.charges ? '#9fe8ff' : null, 'rgba(230,250,255,0.8)');
+  const nd = dodgeMax();
+  for (let i = 0; i < nd; i++) diamond(b.x - 14 * (nd - 1) + i * 28, b.y + 26, 9, i < p.charges ? '#9fe8ff' : null, 'rgba(230,250,255,0.8)');
 }
 
 // ---- Cards --------------------------------------------------------------------------------
+// {key} is that config.js value, {%key} the same as a percentage: a card always says what the fight uses.
+const fillText = s => s.replace(/\{(%?)(\w+)\}/g, (_, p, k) => p ? `${Math.round(tune[k] * 1000) / 10}%` : String(tune[k]));
 function cardText(c) {
   const T = TRIGRAMS[c.key];
-  if (c.type === 'new') return { tag: '新卦', what: T.what, when: T.when, limit: T.limit, extra: T.link, name: `${T.ch} · ${T.skill}`, sub: 'Lv 1' };
+  if (c.type === 'new') return { tag: '新卦', what: fillText(T.what), when: fillText(T.when), limit: fillText(T.limit), name: `${T.ch} · ${T.skill}`, sub: 'Lv 1' };
   if (c.type === 'up') {
-    const s = skill(c.key), nl = s.lv + 1;
-    const vis = { qian: '多射一把劍', xun: '多一把風刃', kan: '水環變大', gen: '岩刺範圍變大', kun: '地陣變大', zhen: '多落一道雷', li: '爆炸變大', dui: '音波射程變遠' }[c.key];
-    const what = `傷害 +${Math.round(tune.lvDmg * 100)}%` + (c.key !== 'xun' ? `，冷卻 -${Math.round(tune.lvCd * 100)}%` : '') + (nl === 3 || nl === 5 ? `；${vis}` : '');
-    return { tag: '升級', what, when: '立即生效', limit: `最高 Lv ${tune.maxLevel}`, extra: '', name: `${T.ch} · ${T.skill}`, sub: `Lv ${s.lv} → ${nl}` };
+    const s = skill(c.key), nl = s.lv + 1, dmg = lv => Math.round(100 * lvMul({ lv }));
+    return { tag: '升級', what: `${T.skill}本身的傷害 ${dmg(s.lv)}% → ${dmg(nl)}%`, when: '立即生效', limit: nl < tune.maxLevel ? `下一級（Lv ${nl + 1}）可選一項強化` : '已是最高等級', name: `${T.ch} · ${T.skill}`, sub: `Lv ${s.lv} → ${nl}` };
   }
-  if (c.type === 'branch') { const b = BRANCHES[c.key].find(b => b.id === c.id); return { tag: '強化', what: b.what, when: b.when, limit: b.limit, extra: '', name: `${T.ch} · ${b.name}`, sub: T.skill + '分支' }; }
-  return { tag: '回復', what: '回復 30 點生命', when: '立即', limit: '不超過上限', extra: '', name: '養息', sub: '' };
+  if (c.type === 'branch') {
+    const b = BRANCHES[c.key].find(b => b.id === c.id), lv = skill(c.key).lv;
+    return { tag: '強化', what: fillText(b.what), when: fillText(b.when), limit: fillText(b.limit), name: `${T.ch} · ${b.name}`, sub: `${T.skill}　Lv ${lv} → ${lv + 1}` };
+  }
+  return { tag: '回復', what: '回復 30 點生命', when: '立即', limit: '不超過上限', name: '養息', sub: '' };
 }
 function drawCard(x, y, w, h, c, sel, U) {
   const T = c.key ? TRIGRAMS[c.key] : { color: '#9fe8a0', deep: '#2a6a3a' };
@@ -205,7 +209,6 @@ function drawCard(x, y, w, h, c, sel, U) {
   const tx = x + 18, tw = w - 36, fs = 17 * U; let yy = y + 96 * U;
   const row = (label, body, col) => { text(label, tx, yy, 15 * U, '#c8b8e8', 'left'); yy += fs * 1.35; yy = para(body, tx, yy, tw, fs, col || PAPER, 1.38) + 6 * U; };
   row('會發生什麼', t.what); row('觸發條件', t.when); row('限制', t.limit, '#e8dcc8');
-  if (t.extra) yy = para(t.extra, tx, yy + 2, tw, 15 * U, '#e8c8ff', 1.35);
   text(t.name, x + w / 2, y + h - 46 * U, 24 * U, T.color);
   if (t.sub) text(t.sub, x + w / 2, y + h - 18 * U, 15 * U, '#d0c8e0');
 }
@@ -283,7 +286,7 @@ function drawPick(sel) {
     text(T.ch, b.x + 112, b.y + 34, 30, T.color, 'left');
     text(T.skill, b.x + 162, b.y + 34, 24, PAPER, 'left');
     text(T.img, b.x + 112, b.y + 68, 17, '#c8c0d8', 'left');
-    para(T.what, b.x + 14, b.y + 108, b.w - 28, 16 * (UIS > 1 ? 1.12 : 1), '#e8e2f2', 1.4);
+    para(fillText(T.what), b.x + 14, b.y + 108, b.w - 28, 16 * (UIS > 1 ? 1.12 : 1), '#e8e2f2', 1.4);
   }
   text(touchMode ? '點一張卡開始' : '方向鍵或 WASD 選擇，Enter／空白鍵開始；也可用滑鼠點選；Esc 換行旅者', W / 2, H - 26, 18, '#d8d0e8');
 }

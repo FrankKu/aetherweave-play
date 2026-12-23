@@ -3,8 +3,9 @@
 // Date: 2026-12-22
 // Every tuning value lives here, each with value, min, max and step. The game reads them live
 // through tune.<name> (index.html); the tweak panel, an add-on, writes them back here.
-// Units: m = metres, s = seconds, dmg = hit points. Values marked (guessed) are first-pass
-// numbers for the prototype; GDD ch.04 values were not available to this build.
+// Units: m = metres, s = seconds, dmg = hit points. A ...Coef value is a share of baseDmg (B).
+// Skill, branch and shared combat values are the first-test numbers of GDD ch.04 and ch.05
+// (design/reference/aetherweave-gdd.md). (provisional) marks a number the GDD does not give.
 (function () {
   const R = (value, min, max, step) => ({ value, min, max, step });
   window.CONFIG = {
@@ -18,7 +19,7 @@
     dodgeDist: R(3, 1, 6, 0.1),             // m
     dodgeTime: R(0.16, 0.05, 0.5, 0.01),    // s the dash takes
     dodgeInvuln: R(0.2, 0, 0.6, 0.01),      // s invulnerable from the dash start
-    dodgeCharges: R(2, 1, 4, 1),
+    dodgeCharges: R(1, 1, 4, 1),            // GDD ch.02: one; 巽's 無形 adds xunDodgeUp
     dodgeRecharge: R(2.5, 0.5, 6, 0.1),     // s per charge
     traveler: R(1, 1, 2, 1),                // view only. 1: the man, 2: the woman; ?traveler=m or f in the address overrides it
     // ---- The traveler's ribbon (view only). Style 1: as the concept; 2: wider and more vivid; 3: short ink tail
@@ -34,8 +35,6 @@
     pickupRadius: R(0.9, 0.3, 3, 0.1),      // m: a gem this close is taken
     magnetRadius: R(3.2, 1, 10, 0.1),       // m: a gem this close flies to you
     magnetSpeed: R(13, 4, 30, 1),           // m/s
-    baseCrit: R(0.05, 0, 0.5, 0.01),        // chance on every hit
-    critMult: R(1.8, 1, 4, 0.1),
     gapSlow: R(0.65, 0.3, 1, 0.05),         // speed factor in the cloud gaps between bridges
 
     // ---- XP: need(L) = xpBase + xpLin*(L-1) + xpQuad*(L-1)^2
@@ -66,6 +65,10 @@
     gateSpread: R(55, 20, 120, 5),          // degrees either side of the sundial shadow that spawn
 
     // ---- Enemies
+    // (provisional) every enemy's HP below is multiplied by this. baseDmg went from 乾's old 14 to
+    // 100, and 7.1 keeps the number of swords a chaser takes. The GDD gives no enemy HP.
+    enemyHpScale: R(7.1, 1, 20, 0.1),
+    eliteSlowK: R(0.5, 0, 1, 0.05),         // an elite takes this share of a slow; it cannot be pulled
     chaserHp: R(20, 5, 100, 1), chaserSpeed: R(3.0, 1, 7, 0.1), chaserDmg: R(8, 1, 40, 1),
     chargerHp: R(50, 10, 300, 5), chargerSpeed: R(2.3, 0.5, 6, 0.1), chargerDmg: R(18, 1, 60, 1),
     chargeRange: R(8, 3, 15, 0.5), chargeWindup: R(1.1, 0.3, 3, 0.05),
@@ -79,38 +82,74 @@
     bossRest: R(1.3, 0.3, 5, 0.1), bossWindup: R(1.25, 0.4, 3, 0.05),
     waveSpeed: R(7, 2, 20, 0.5), fanAngle: R(70, 20, 140, 5), fanRange: R(12, 5, 20, 0.5),
 
-    // ---- 乾 天劍 (light swords at the nearest enemy; crits)
-    qianCd: R(0.95, 0.2, 4, 0.05), qianDmg: R(14, 1, 100, 1), qianSpeed: R(18, 5, 40, 1),
-    qianPierce: R(1, 0, 10, 1), qianRange: R(14, 5, 30, 1), qianCrit: R(0.2, 0, 1, 0.01),
-    // ---- 巽 風刃 (orbiting wind blades, always on)
-    xunBlades: R(2, 1, 8, 1), xunRadius: R(2.3, 1, 6, 0.1), xunSpin: R(3.2, 0.5, 10, 0.1),
-    xunDmg: R(9, 1, 60, 1), xunHitCd: R(0.45, 0.1, 2, 0.05), xunPush: R(0.6, 0, 3, 0.1),
-    // ---- 坎 潮汐 (expanding water ring: slows and soaks)
-    kanCd: R(2.6, 0.5, 8, 0.1), kanRadius: R(4.5, 1, 10, 0.1), kanDmg: R(13, 1, 80, 1),
-    kanSlow: R(0.4, 0, 0.9, 0.05), kanSlowTime: R(1.5, 0, 5, 0.1), wetTime: R(3, 0, 8, 0.5),
-    // ---- 艮 山岩 (rock spike at the densest group + a stone shield)
-    genCd: R(2.8, 0.5, 8, 0.1), genRadius: R(1.8, 0.5, 5, 0.1), genDmg: R(28, 1, 150, 1),
-    genStun: R(0.5, 0, 2, 0.05), genShieldGain: R(6, 0, 30, 1), genShieldEvery: R(3, 0.5, 10, 0.5),
-    genShieldCap: R(18, 0, 100, 1),
-    // ---- 坤 地陣 (a ground field where you stand)
-    kunCd: R(4, 1, 10, 0.1), kunRadius: R(3, 1, 8, 0.1), kunTime: R(3.5, 1, 10, 0.5),
-    kunTick: R(0.5, 0.1, 2, 0.05), kunDmg: R(7, 1, 50, 1), kunSlow: R(0.25, 0, 0.9, 0.05),
-    // ---- 震 落雷 (lightning on random enemies near you; lightning on whoever you dodge past)
-    zhenCd: R(1.7, 0.3, 6, 0.1), zhenTargets: R(2, 1, 8, 1), zhenRange: R(10, 3, 20, 0.5),
-    zhenDmg: R(20, 1, 120, 1), zhenRadius: R(1.2, 0.3, 4, 0.1), zhenStun: R(0.25, 0, 2, 0.05),
-    // ---- 離 火球 (lobbed fireball: blast + burn)
-    liCd: R(1.4, 0.3, 5, 0.1), liDmg: R(16, 1, 100, 1), liRadius: R(1.9, 0.5, 5, 0.1),
-    liRange: R(11, 4, 20, 0.5), burnDps: R(5, 0, 40, 0.5), burnTime: R(3, 0.5, 8, 0.5),
-    // ---- 兌 澤音 (a crescent wave the way you face)
-    duiCd: R(1.8, 0.3, 6, 0.1), duiRange: R(5.5, 2, 12, 0.1), duiArc: R(140, 40, 360, 5),
-    duiDmg: R(15, 1, 100, 1), duiPush: R(1.0, 0, 4, 0.1), duiStun: R(0.3, 0, 2, 0.05),
-
-    // ---- Levels and links
-    lvDmg: R(0.22, 0, 1, 0.01),             // damage per skill level above 1
-    lvCd: R(0.06, 0, 0.3, 0.01),            // cooldown cut per skill level above 1
-    maxLevel: R(5, 2, 10, 1),
+    // ---- Shared combat rules (GDD ch.05)
+    baseDmg: R(100, 10, 400, 5),            // B: every ...Coef below multiplies it
+    baseCrit: R(0.05, 0, 0.5, 0.01),        // chance on every direct hit
+    critMult: R(1.5, 1, 4, 0.1),
+    detectRange: R(10, 4, 20, 0.5),         // m: how far a skill looks for a target
+    dotTick: R(1, 0.2, 2, 0.1),             // s between two ticks of damage over time
+    lvDmg: R(0.2, 0, 1, 0.01),              // added to a skill's own damage at levels 2, 4, 6 and 8
+    maxLevel: R(8, 2, 10, 1),               // levels 3, 5 and 7 each take one branch instead
     maxSlots: R(4, 1, 8, 1),
-    linkMult: R(1.5, 1, 3, 0.05),           // a skill on the status its link reads (連動)
+
+    // ---- 乾 天行 (sword light through a line of enemies)
+    qianCd: R(1.2, 0.2, 4, 0.05), qianCoef: R(1, 0.1, 4, 0.05), qianPierce: R(5, 1, 20, 1), qianRange: R(10, 4, 20, 0.5),
+    qianSureEvery: R(4, 2, 10, 1),          // every n-th cast is a sure critical
+    qianSpeed: R(18, 5, 40, 1), qianHitR: R(0.35, 0.1, 1, 0.05), // m/s, m (provisional)
+    qianPierceUp: R(9, 1, 20, 1),           // 貫日
+    qianCritUp: R(0.1, 0, 1, 0.01),         // 剛健: every direct hit
+    qianSideN: R(2, 1, 6, 1), qianSideCoef: R(0.45, 0.1, 2, 0.05), // 分光
+    qianSideAngle: R(0.2, 0.05, 0.8, 0.05), // rad between swords (provisional)
+    // ---- 巽 御風 (wind blades round you)
+    xunBlades: R(2, 1, 8, 1), xunRadius: R(2.2, 1, 6, 0.1), xunCoef: R(0.5, 0.1, 3, 0.05), xunHitCd: R(0.6, 0.1, 2, 0.05),
+    xunFastAfter: R(2, 0.5, 8, 0.5), xunFastCd: R(0.4, 0.1, 2, 0.05), // moving this long: faster blades, shorter gap
+    xunSlowAfter: R(1, 0.1, 5, 0.1),        // s standing still before they slow again
+    xunSpin: R(5.2, 0.5, 12, 0.1), xunFastSpin: R(1.5, 1, 3, 0.05), // rad/s, times (provisional): two blades come round about once per gap
+    xunHitR: R(0.55, 0.1, 1.5, 0.05),       // m (provisional)
+    xunMoreN: R(1, 1, 6, 1), xunMoreRadius: R(0.25, 0, 1, 0.05), // 旋陣
+    xunGustTime: R(2, 0.5, 8, 0.5), xunGustCoef: R(0.4, 0.1, 2, 0.05), // 留風: per second
+    xunGustRadius: R(1.5, 0.5, 5, 0.1),     // m (provisional)
+    xunDodgeUp: R(1, 1, 3, 1),              // 無形: dodge charges added
+    // ---- 坎 流轉 (a ring of water from your feet)
+    kanCd: R(2.4, 0.5, 8, 0.1), kanRadius: R(5, 1, 10, 0.1), kanCoef: R(0.85, 0.1, 3, 0.05),
+    kanSlow: R(0.25, 0, 0.9, 0.05), kanSlowAtk: R(0.25, 0, 0.9, 0.05), kanSlowTime: R(2, 0, 5, 0.1), // move, attack speed
+    kanSpread: R(0.5, 0.1, 2, 0.05),        // s the ring takes to its edge (provisional)
+    kanDeepSlow: R(0.4, 0, 0.9, 0.05),      // 深淵: move only
+    kanBigRadius: R(7, 1, 12, 0.1),         // 漫潮
+    kanEchoDelay: R(0.6, 0.1, 2, 0.05), kanEchoMult: R(0.5, 0.1, 1, 0.05), // 疊浪
+    // ---- 艮 不動 (a ridge of rock that stops arrows)
+    genCd: R(3, 0.5, 8, 0.1), genCoef: R(1.2, 0.1, 4, 0.05), genLen: R(3, 1, 8, 0.1), genWide: R(0.5, 0.2, 2, 0.05), genTime: R(2, 0.5, 8, 0.1),
+    genMinLen: R(1, 0.5, 3, 0.1),           // m: at the rim it is cut short; shorter than this, only the hit is left (provisional)
+    genLenUp: R(0.35, 0, 1, 0.05),          // 山壁
+    genReturnCoef: R(0.7, 0.1, 3, 0.05),    // 震返
+    genBurstCoef: R(0.8, 0.1, 3, 0.05),     // 崩山
+    genBurstR: R(1.5, 0.5, 5, 0.1),         // m from the ridge (provisional)
+    // ---- 坤 厚載 (the ground shakes round you; hits heal)
+    kunCd: R(2, 0.5, 10, 0.1), kunRadius: R(4, 1, 8, 0.1), kunCoef: R(1, 0.1, 4, 0.05),
+    kunHealHits: R(10, 1, 50, 1), kunHealCap: R(5, 1, 20, 1), kunHeal: R(0.02, 0, 0.2, 0.005), // hits per heal, hits counted per cast, share of max HP
+    kunHpUp: R(0.2, 0, 1, 0.05),            // 厚土
+    kunHealUp: R(0.03, 0, 0.2, 0.005),      // 滋養
+    kunShieldCap: R(0.2, 0, 1, 0.05),       // 承載: share of max HP
+    // ---- 震 驚雷 (lightning that jumps)
+    zhenCd: R(2, 0.3, 6, 0.1), zhenWarn: R(0.25, 0, 2, 0.05), zhenRadius: R(1.5, 0.3, 4, 0.1), zhenCoef: R(1.1, 0.1, 4, 0.05),
+    zhenJumps: R(2, 0, 10, 1), zhenJumpRange: R(4, 1, 10, 0.5), zhenJumpCoef: R(0.55, 0.05, 2, 0.05),
+    zhenJumpsUp: R(2, 1, 10, 1),            // 連雷
+    zhenCritCoef: R(0.65, 0.05, 3, 0.05), zhenCritEvery: R(0.8, 0.1, 5, 0.1), // 雷鳴
+    zhenDodgeCoef: R(0.9, 0.05, 3, 0.05),   // 驚動
+    // ---- 離 燎原 (a fireball that bursts on what it meets, and burns)
+    liCd: R(1.8, 0.3, 5, 0.1), liCoef: R(0.8, 0.1, 4, 0.05), liRadius: R(2, 0.5, 5, 0.1), liRange: R(10, 4, 20, 0.5),
+    burnCoef: R(0.2, 0, 2, 0.05), burnTime: R(4, 0.5, 10, 0.5), // per second, s
+    liSpeed: R(14, 4, 30, 1), liHitR: R(0.3, 0.1, 1, 0.05), // m/s, m (provisional)
+    liRadiusUp: R(3, 0.5, 6, 0.1),          // 普照
+    burnCoefUp: R(0.3, 0, 2, 0.05),         // 烈焰
+    // ---- 兌 匯澤 (a pool that draws enemies in and shares their wounds)
+    duiCd: R(3, 0.3, 8, 0.1), duiRadius: R(3, 1, 8, 0.1), duiTime: R(2, 1, 8, 0.5), duiCoef: R(0.65, 0.1, 3, 0.05), duiTickCoef: R(0.25, 0, 2, 0.05),
+    duiShare: R(0.15, 0, 1, 0.01),
+    duiPull: R(1.2, 0, 5, 0.1),             // m/s (provisional)
+    duiRadiusUp: R(4, 1, 10, 0.1),          // 匯流
+    duiShareUp: R(0.25, 0, 1, 0.01),        // 共鳴
+    duiTimeUp: R(1, 0.5, 5, 0.5),           // 留澤
+
     friendlyFade: R(40, 5, 200, 5),         // friendly effects fade toward 35% as their count nears this
 
     // ---- World laws (thin stand-ins)

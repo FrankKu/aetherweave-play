@@ -574,14 +574,14 @@ function buildEffects() {
   E.ball = new InstPool(G.sphere, new THREE.MeshBasicMaterial({ color: 0xffffff }), 40, 3);
   E.gem = new InstPool(G.octa, new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x303020 }), 500, 2);
   E.pill = new InstPool(G.capsule, new THREE.MeshLambertMaterial({ color: 0xffffff }), 20, 2);
-  E.spike = new InstPool(G.cone, new THREE.MeshLambertMaterial({ color: 0xffffff }), 120, 2);
+  E.spike = new InstPool(G.cone, new THREE.MeshLambertMaterial({ color: 0xffffff }), 40, 2); // 艮's ridge
   E.plate = new InstPool(G.box, new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 }), 8, 3);
   E.bolt = new InstPool(G.cyl, add(0xffffff, 1), 260, 4);
   E.flame = new InstPool(G.cone, add(0xffffff, 0.9), 300, 4);
   E.arrow = new InstPool(G.octa, new THREE.MeshBasicMaterial({ color: 0xffffff }), 120, 21);
   // Enemy arrows: dark core, warning-red rim (art bible 4).
   E.arrowRim = new InstPool(G.octa, new THREE.MeshBasicMaterial({ color: 0xd8112b, side: THREE.BackSide }), 120, 20);
-  E.mark = new InstPool(G.octa, add(0xffffff, 0.9), 200, 4);
+  E.ripple = new InstPool(new THREE.RingGeometry(0.8, 1, 24).rotateX(-Math.PI / 2), add(0xffffff, 0.8), 200, 2); // under whoever 坎 slowed
   // Friendly fields fade as effects pile up; enemy warnings never do.
   E.friendly = new MeshPool(add(0xffffff, 0.5), 2);
   E.zone = new MeshPool(new THREE.MeshBasicMaterial({ color: 0xffffff, map: makeTex(256, paintZone), transparent: true, opacity: 0.4, depthWrite: false }), 1);

@@ -262,8 +262,9 @@ function genCards() {
   const pool = [], owned = state.skills.map(s => s.key);
   if (owned.length < tune.maxSlots) for (const k of TRIGRAM_ORDER) if (!owned.includes(k)) pool.push({ type: 'new', key: k, w: 1 });
   for (const s of state.skills) {
-    if (s.lv < tune.maxLevel) pool.push({ type: 'up', key: s.key, w: 1.2 });
-    for (const b of BRANCHES[s.key]) if (!s.br[b.id]) pool.push({ type: 'branch', key: s.key, id: b.id, w: 1 });
+    if (s.lv >= tune.maxLevel) continue;
+    if (s.lv % 2) { pool.push({ type: 'up', key: s.key, w: 1.2 }); continue; } // to levels 2, 4, 6, 8: damage
+    for (const b of BRANCHES[s.key]) if (!s.br[b.id] && !(b.others && owned.length < 2)) pool.push({ type: 'branch', key: s.key, id: b.id, w: 1 }); // to 3, 5, 7
   }
   const take = (list) => { let tot = list.reduce((a, c) => a + c.w, 0), r = rng() * tot; for (let i = 0; i < list.length; i++) { r -= list[i].w; if (r <= 0) return list.splice(i, 1)[0]; } return list.pop(); };
   const out = [];
@@ -278,8 +279,10 @@ function genCards() {
 function applyCard(c) {
   if (c.type === 'new') state.skills.push({ key: c.key, lv: 1, cd: 0.4, br: {} });
   else if (c.type === 'up') skill(c.key).lv++;
-  else if (c.type === 'branch') skill(c.key).br[c.id] = true;
-  else state.player.hp = Math.min(state.player.maxHp, state.player.hp + 30);
+  else if (c.type === 'branch') {
+    const s = skill(c.key), p = state.player; s.lv++; s.br[c.id] = true;
+    if (c.id === 'kun_hp') { p.maxHp *= 1 + tune.kunHpUp; p.hp *= 1 + tune.kunHpUp; }
+  } else heal(30);
   events.push({ type: 'card', card: c.type, key: c.key || '', id: c.id || '' });
   sfx('pick');
 }
@@ -447,7 +450,7 @@ function renderWorld() {
   list.push({ kind: tune.traveler === 2 ? 'playerF' : 'player', x: cx, z: cz, yaw: p.face, s: FIG_S, bob: p.dash > 0 ? 0.15 : Math.abs(Math.sin(t * 9)) * (p.moving ? 0.07 : 0.02), flash: pf, squash: p.dash > 0 ? 0.85 : 1,
     tint: p.inv > 0 ? col('#bff0ff') : null, tintK: 0.6 });
   for (const e of state.enemies) {
-    const tint = e.burn > 0 ? col('#ff8a50') : e.wet > 0 ? col('#7090ff') : e.stun > 0 ? col('#fff080') : e.mark > 0 ? col('#d8b8ff') : null;
+    const tint = e.burn > 0 ? col('#ff8a50') : e.slow > 0 ? col('#7090ff') : null;
     let bob = 0, squash = 1;
     if (e.kind === 'chaser') bob = Math.abs(Math.sin(t * 8 + e.phase)) * 0.12;
     else if (e.kind === 'archer') bob = 0.35 + Math.sin(t * 3 + e.phase) * 0.12;
@@ -458,11 +461,16 @@ function renderWorld() {
   const F = R3.fx, G = R3.geos;
   for (const k in F) F[k].begin();
   // Friendly fade: as effects pile up, ours get paler so warnings and outlines stay clear.
-  const nfx = state.fx.length + state.shots.length + state.balls.length + (state.bladeN || 0);
+  const nfx = state.fx.length + state.shots.length + state.balls.length + state.pools.length + state.gusts.length + (state.bladeN || 0);
   const fa = clamp(1 - 0.65 * nfx / tune.friendlyFade, 0.35, 1);
   for (const s of state.shots) {
-    const k = s.big ? 1.7 : 1;
-    F.sword.add(trs(s.x, 1.0, s.z, 0, Math.atan2(s.vx, s.vz), 0, 0.12 * k, 0.12 * k, 0.75 * k), col(s.crit ? '#fff0a0' : '#fffbe8'));
+    const k = s.crit ? 1.5 : 1;
+    F.sword.add(trs(s.x, 1.0, s.z, 0, Math.atan2(s.vx, s.vz), 0, 0.12 * k, 0.12 * k, 0.75 * k), col(s.crit ? '#ffd860' : '#fffbe8'));
+  }
+  const qs = skill('qian');
+  if (qs && qianSureNext(qs)) { // the next cast is a sure critical: a lit sword tip before you
+    const g = 1 + 0.2 * Math.sin(t * 10);
+    F.sword.add(trs(cx + Math.sin(p.face) * 0.95, 1.25, cz + Math.cos(p.face) * 0.95, 0, p.face, 0, 0.13 * g, 0.13 * g, 0.42 * g), col('#ffd860'));
   }
   if (has('xun')) {
     const n = state.bladeN || 0, R = state.bladeR || tune.xunRadius;
@@ -473,31 +481,56 @@ function renderWorld() {
     }
   }
   if (p.shield > 0) {
-    const cap = tune.genShieldCap + (br('gen_armor') ? 18 : 0), n = Math.max(1, Math.ceil(6 * p.shield / cap));
+    const cap = shieldCap(), n = Math.max(1, Math.ceil(6 * p.shield / cap));
     for (let i = 0; i < n; i++) { const ang = t * 0.8 + i / 6 * TAU; F.plate.add(trs(cx + Math.sin(ang) * 0.85, 0.95, cz + Math.cos(ang) * 0.85, 0, ang, 0, 0.32, 0.42, 0.08), col('#c9b89c')); }
   }
   for (const b of state.balls) {
-    const k = clamp(b.t / b.dur, 0, 1), x = b.x0 + (b.x1 - b.x0) * k, z = b.z0 + (b.z1 - b.z0) * k, y = 1 + Math.sin(Math.PI * k) * 3;
-    F.ball.add(trs(x, y, z, 0, 0, 0, 0.32, 0.32, 0.32), col('#ff7a52'));
+    F.ball.add(trs(b.x, 1, b.z, 0, 0, 0, 0.32, 0.32, 0.32), col('#ff7a52'));
+  }
+  if (state.ridge) { // a low wall of rock; it pales and shakes in its last half second
+    const g = state.ridge, up = clamp(g.t / 0.12, 0, 1), old = clamp((g.t - g.dur + 0.5) / 0.5, 0, 1), n = Math.ceil(g.len / 0.38);
+    const jx = old * 0.05 * Math.sin(t * 60), yaw = Math.atan2(g.ux, g.uz), c = _c.set('#8f7a60').lerp(col('#e8dcc8'), old);
+    for (let i = 0; i < n; i++) {
+      const u = ((i + 0.5) / n - 0.5) * g.len, h = (0.8 + 0.35 * ((i * 7) % 5) / 4) * up;
+      F.spike.add(trs(g.x + g.ux * u + jx, h / 2, g.z + g.uz * u, 0, yaw, 0, g.wide / 2, Math.max(0.01, h), 0.3), c);
+    }
+  }
+  for (const b of state.pools) { // 兌: a silver pool, lines running inward
+    const m = F.zone.get(G.disc); m.position.set(b.x, 0.05, b.z); m.scale.set(b.r, 1, b.r); m.rotation.y = t * 0.8;
+    m.material.color.set('#c9b6ee'); m.material.opacity = 0.75 * Math.min(1, b.t / 0.15, (b.dur - b.t) / 0.25 + 0.2) * fa;
+    const k = 1 - (b.t * 0.9) % 1, r1 = q(b.r * k); if (r1 > 0.3) { const o = F.friendly.get(ringGeo(r1 - 0.12, r1)); o.position.set(b.x, 0.08, b.z); o.material.color.set('#e4d8ff'); o.material.opacity = 0.6 * fa; }
+  }
+  for (const b of state.gusts) for (let i = 0; i < 3; i++) { // 留風
+    const m = F.friendly.get(sectorCached(q(b.r * (0.45 + 0.2 * i)), q(b.r * (0.6 + 0.2 * i)), 1.9)); m.position.set(b.x, 0.1 + i * 0.25, b.z); m.rotation.y = t * (9 - i * 2) + i * 2;
+    m.material.color.set('#6fd6a8'); m.material.opacity = 0.7 * fa;
+  }
+  const ks = skill('kun');
+  if (ks && ks.count > 0) { // 坤: the ground lights up part by part toward the next heal
+    const m = F.friendly.get(sectorCached(0.75, 0.9, q(TAU * ks.count / tune.kunHealHits))); m.position.set(cx, 0.07, cz);
+    m.material.color.set('#e8c860'); m.material.opacity = 0.8;
   }
   for (const f of state.fx) {
+    if (f.delay > 0) continue;
     const k = clamp(f.t / f.dur, 0, 1);
     if (f.type === 'tide') {
       const m = F.friendly.get(ringGeo(q(Math.max(0, f.r - 0.6)), q(f.r))); m.position.set(f.x, 0.08, f.z);
       m.material.color.set('#6f86e8'); m.material.opacity = 0.75 * (1 - k * 0.4) * fa;
-    } else if (f.type === 'wave') {
-      const m = F.friendly.get(sectorCached(q(Math.max(0, f.r - 0.8)), q(f.r), f.arc)); m.position.set(f.x, 0.1, f.z); m.rotation.y = f.dir;
-      m.material.color.set('#c9b6ee'); m.material.opacity = 0.8 * (1 - k * 0.5) * fa;
     } else if (f.type === 'blast') {
       const m = F.friendly.get(G.sphere); m.position.set(f.x, 0.2, f.z); const r = f.r * (0.4 + 0.6 * k); m.scale.set(r, r * 0.45, r);
       m.material.color.set(f.c === 'gen' ? '#c8a880' : '#ff7a40'); m.material.opacity = 0.7 * (1 - k) * fa;
-    } else if (f.type === 'zone') {
-      const life = Math.min(1, f.t / 0.2, Math.max(0, (f.dur + 0.4 - f.t) / 0.4));
-      const m = F.zone.get(G.disc); m.position.set(f.x, 0.05, f.z); m.scale.set(f.r, 1, f.r); m.rotation.y = f.t * 0.3;
-      m.material.color.set('#e8c860'); m.material.opacity = 0.5 * life * fa;
-    } else if (f.type === 'spike') {
-      const h = k < 0.25 ? k / 0.25 : k > 0.7 ? (1 - k) / 0.3 : 1;
-      for (const o of f.offs) F.spike.add(trs(f.x + o[0], h * o[2] * 0.5, f.z + o[1], 0, 0, 0, 0.28, Math.max(0.01, h * o[2]), 0.28), col('#a89478'));
+    } else if (f.type === 'quake') {
+      const m = F.zone.get(G.disc), r = f.r * (0.5 + 0.5 * Math.min(1, k * 3)); m.position.set(f.x, 0.05, f.z); m.scale.set(r, 1, r);
+      m.material.color.set('#e8c860'); m.material.opacity = 0.75 * (1 - k) * fa;
+    } else if (f.type === 'zmark') {
+      const m = F.friendly.get(ringGeo(f.r - 0.12, f.r)); m.position.set(f.x, 0.08, f.z); m.material.color.set('#b07cf0'); m.material.opacity = 0.9 * fa;
+      const o = F.friendly.get(G.disc); o.position.set(f.x, 0.07, f.z); o.scale.set(f.r * k, 1, f.r * k); o.material.color.set('#b07cf0'); o.material.opacity = 0.3 * fa;
+    } else if (f.type === 'arc') {
+      const dx = f.x1 - f.x, dz = f.z1 - f.z, a = [f.x, 1, f.z], b = [f.x + dx * 0.5 - dz * f.k * 0.5, 1.5, f.z + dz * 0.5 + dx * f.k * 0.5], c = [f.x1, 1, f.z1];
+      _c.set('#d8b8ff').multiplyScalar(1 - k); F.bolt.add(segMatrix(a, b, 0.09), _c); F.bolt.add(segMatrix(b, c, 0.09), _c);
+    } else if (f.type === 'share') {
+      _c.set('#e8e4f4').multiplyScalar(1 - k); F.bolt.add(segMatrix([f.x, 0.9, f.z], [f.x1, 0.9, f.z1], 0.05), _c);
+    } else if (f.type === 'shard') {
+      F.spike.add(trs(f.x + (f.to.x - f.x) * k, 0.8 + Math.sin(Math.PI * k), f.z + (f.to.z - f.z) * k, k * 9, k * 7, 0, 0.18, 0.36, 0.18), col('#a89478'));
     } else if (f.type === 'bolt') {
       const fade = 1 - k;
       _c.set('#d8b8ff').multiplyScalar(fade);
@@ -515,9 +548,7 @@ function renderWorld() {
   for (const e of state.enemies) {
     const top = e.kind === 'boss' ? 4.6 : e.kind === 'elite' ? 2.4 : e.kind === 'charger' ? 1.6 : 1.9;
     if (e.burn > 0) F.flame.add(trs(e.x, top - 0.2 + Math.sin(t * 20 + e.phase) * 0.05, e.z, 0, 0, 0, 0.16, 0.4, 0.16), col('#ff8a30'));
-    if (e.stun > 0) F.mark.add(trs(e.x, top + 0.2, e.z, 0, t * 6, 0, 0.12, 0.12, 0.12), col('#fff080'));
-    else if (e.mark > 0) F.mark.add(trs(e.x, top + 0.2, e.z, 0, t * 3, 0, 0.12, 0.16, 0.12), col('#c9b6ee'));
-    else if (e.wet > 0) F.mark.add(trs(e.x, top + 0.1, e.z, 0, 0, 0, 0.08, 0.13, 0.08), col('#7fa0ff'));
+    if (e.slow > 0 && e.slowF > 0) F.ripple.add(trs(e.x, 0.07, e.z, 0, 0, 0, e.r + 0.25, 1, e.r + 0.25), col('#6f86e8'));
   }
   for (const b of state.bolts) {
     const yaw = Math.atan2(b.vx, b.vz);

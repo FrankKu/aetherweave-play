@@ -2,8 +2,10 @@
 // Question: 只靠走位、閃避和自動卦技，割草戰鬥好不好玩？過關時玩家看不看得懂「因為我這樣打，所以翻了這一爻、到了這個世界」？
 // Date: 2026-12-22
 // The simulation. Runs only on the fixed step (STEP), reads tune.* each time, rolls only rng().
-// Chain rule (brief Avoid): a hit carries proc=true when it was made by another hit (shared
-// damage, 火種 blasts, 崩石); proc hits and damage-over-time never trigger on-hit effects.
+// Chain rule (GDD ch.05): a hit is direct, added (proc: made by another hit, such as a lightning
+// jump, a shared wound or a 雷鳴 bolt) or damage over time (dot). Only a direct hit can be critical,
+// be shared or call for more. In one step: direct hits, then the added ones they queued, then dot,
+// then deaths.
 'use strict';
 
 const TAU = Math.PI * 2;
@@ -21,8 +23,8 @@ function newRun(firstKey) {
   state.level = 1; state.xp = 0; state.need = xpNeed(1); state.pending = 0;
   state.kills = 0; state.totalTime = 0;
   state.player = { x: 0, z: 5, px: 0, pz: 5, face: Math.PI, hp: tune.playerHp, maxHp: tune.playerHp, shield: 0,
-    inv: 0, hurt: 0, dash: 0, dx: 0, dz: 0, charges: tune.dodgeCharges, rech: 0, moveT: 0, gust: 0,
-    kanDodge: 0, burstCd: 0, joy: 0, joyT: 0, shieldT: 0, bladeA: 0, dodgeN: 0, dodged: [], moving: false };
+    inv: 0, hurt: 0, dash: 0, dx: 0, dz: 0, charges: tune.dodgeCharges, rech: 0, moveT: 0, stopT: 0, fast: false,
+    critBolt: 0, dodgeBolt: false, bladeA: 0, dodgeN: 0, dodged: [], moving: false };
   startStage(1);
 }
 function xpNeed(L) { return Math.round(tune.xpBase + tune.xpLin * (L - 1) + tune.xpQuad * (L - 1) * (L - 1)); }
@@ -31,15 +33,15 @@ function startStage(n) {
   state.stage = n; state.world = worldFor(state.hex); state.law = state.world.law;
   state.stageT = 0; state.phase = 'horde'; state.clearT = 0;
   state.enemies = []; state.shots = []; state.balls = []; state.bolts = []; state.gems = []; state.pills = [];
-  state.fx = []; state.hazards = []; state.toasts = []; state.banner = 0;
+  state.fx = []; state.pools = []; state.gusts = []; state.ridge = null; state.queue = []; state.deaths = []; state.hazards = []; state.toasts = []; state.banner = 0;
   state.spawn = { chaser: 0.5, charger: 0, archer: 0, elite: false, boss: false, minion: 0, minionA: 0 };
   state.shadowA0 = rng() * TAU; state.bossId = -1;
   state.rec = { kills: 0, closeKills: 0, burstKills: 0, dodgedCharges: 0, dmgDot: 0, dmgTotal: 0, dmgTaken: 0, time: 0,
-    byKind: { chaser: 0, charger: 0, archer: 0, elite: 0, boss: 0 }, archerBy: { direct: 0, area: 0, dot: 0 } };
+    byKind: { chaser: 0, charger: 0, archer: 0, elite: 0, boss: 0 }, archerBy: { direct: 0, proc: 0, dot: 0 } };
   state.killTimes = []; state.linkSeen = state.linkSeen || {}; state.linkLast = {};
   const p = state.player;
   if (n > 1) { p.hp = Math.min(p.maxHp, p.hp + p.maxHp * tune.clearHeal); p.x = 0; p.z = 5; p.px = 0; p.pz = 5; }
-  p.charges = tune.dodgeCharges; p.inv = 0; p.dash = 0;
+  p.charges = dodgeMax(); p.inv = 0; p.dash = 0;
   state.wind = { t: tune.windEvery * 0.6, on: 0, dir: 0, warn: 0 };
   state.clouds = [];
   if (state.law === 'cloud') for (let i = 0; i < 3; i++) state.clouds.push({ x: (rng() - 0.5) * 30, z: (rng() - 0.5) * 30, vx: (rng() - 0.5) * 2.4, vz: (rng() - 0.5) * 2.4, r: 5 });
@@ -77,6 +79,43 @@ function liveGates() {
     else if (state.stageT >= tune.phase3At && state.phase === 'horde' && Math.abs(angDiff(a, sa + Math.PI)) <= spread * 0.8) out.push(a);
   }
   return out;
+}
+
+// ---- 艮's ridge: a rectangle on the ground. ux, uz points along it ---------------------------------
+function ridgeLocal(g, x, z) { const rx = x - g.x, rz = z - g.z; return { u: rx * g.ux + rz * g.uz, v: -rx * g.uz + rz * g.ux }; }
+function ridgeDist(g, x, z) { // metres from the point to the rock, 0 inside it
+  const o = ridgeLocal(g, x, z);
+  return Math.hypot(Math.max(Math.abs(o.u) - g.len / 2, 0), Math.max(Math.abs(o.v) - g.wide / 2, 0));
+}
+function ridgeBetween(g, ax, az, bx, bz, pad = 0) { // does the straight way from a to b cross it?
+  const a = ridgeLocal(g, ax, az), b = ridgeLocal(g, bx, bz);
+  if ((a.v > 0) === (b.v > 0)) return false;
+  return Math.abs(a.u + (b.u - a.u) * a.v / (a.v - b.v)) <= g.len / 2 + pad;
+}
+const passesRidge = e => e.kind === 'elite' || e.kind === 'boss';
+function steerRound(e, mx, mz) { // an ordinary enemy near the rock walks round its nearer end
+  const g = state.ridge, p = state.player;
+  if (!g || passesRidge(e) || mx * (p.x - e.x) + mz * (p.z - e.z) <= 0 || ridgeDist(g, e.x, e.z) > e.r + 1 || !ridgeBetween(g, e.x, e.z, p.x, p.z, e.r)) return [mx, mz];
+  const o = ridgeLocal(g, e.x, e.z), end = g.len / 2 + e.r + 0.05;
+  const su = Math.abs(o.u) > 0.05 ? Math.sign(o.u) : (e.id % 2 ? 1 : -1);
+  let u = su, v = 0;
+  if (Math.abs(o.u) >= end) { u = 0; v = -Math.sign(o.v) || 1; }
+  return [u * g.ux - v * g.uz, u * g.uz + v * g.ux];
+}
+function pushOffRidge(e) { // true when the rock stopped it
+  const g = state.ridge;
+  if (!g || passesRidge(e) || ridgeDist(g, e.x, e.z) >= e.r) return false;
+  const o = ridgeLocal(g, e.x, e.z), hu = g.len / 2 + e.r, hv = g.wide / 2 + e.r;
+  if (hu - Math.abs(o.u) < hv - Math.abs(o.v)) o.u = (o.u < 0 ? -1 : 1) * hu; else o.v = (o.v < 0 ? -1 : 1) * hv;
+  e.x = g.x + o.u * g.ux - o.v * g.uz; e.z = g.z + o.u * g.uz + o.v * g.ux;
+  return true;
+}
+function ridgeStops(owner) { // the rock took an arrow; 震返 answers the first one
+  const g = state.ridge;
+  state.fx.push({ type: 'blast', x: g.x, z: g.z, r: 0.6, t: 0, dur: 0.2, c: 'gen' });
+  if (!br('gen_return') || g.returned || !owner || owner.dead) return;
+  g.returned = true;
+  state.fx.push({ type: 'shard', x: g.x, z: g.z, to: owner, t: 0, dur: 0.25 });
 }
 
 // ---- Spatial grid -------------------------------------------------------------------------
@@ -118,13 +157,13 @@ function spawnEnemy(kind, a, rOff = 0) {
     elite: { r: 1.25, hp: tune.eliteHp, spd: tune.chargerSpeed * 0.9, dmg: tune.eliteDmg, xp: 25 },
     boss: { r: 1.4, hp: tune.bossHp, spd: tune.bossSpeed, dmg: tune.bossContact, xp: 60 },
   }[kind];
-  const hp = base.hp * (kind === 'boss' ? (state.stage > 1 ? 1.5 : 1) : hpScale());
+  const hp = base.hp * tune.enemyHpScale * (kind === 'boss' ? (state.stage > 1 ? 1.5 : 1) : hpScale());
   let spd = base.spd * (0.92 + rng() * 0.16);
   if (state.law === 'wind' && kind === 'chaser') spd *= 1.15;
   const e = { id: nextId++, kind, x, z, r: base.r, hp, maxHp: hp, spd, dmg: base.dmg, xp: base.xp,
     yaw: a + Math.PI, mode: 'move', st: kind === 'archer' ? 1 + rng() * 2 : 0.5 + rng(), touch: 0, flash: 0,
-    burn: 0, burnDps: 0, burnAcc: 0, burnSpread: false, wet: 0, slow: 0, slowF: 0, stun: 0, mark: 0, xunCd: 0,
-    bound: false, crowd: false, dirX: 0, dirZ: 0, left: 0, credit: false, hitP: false, hz: null, combo: 0,
+    burn: 0, burnDps: 0, burnNext: 0, slow: 0, slowF: 0, slowA: 0, xunCd: 0,
+    crowd: false, dirX: 0, dirZ: 0, left: 0, credit: false, hitP: false, hz: null, combo: 0,
     atk: 0, waves: 0, waveT: 0, phase: rng() * TAU, dead: false };
   state.enemies.push(e);
   return e;
@@ -158,7 +197,7 @@ function spawner(dt) {
       S.archer -= dt * rate;
       if (S.archer <= 0 && alive < tune.enemyCap) { S.archer += tune.archerEvery; spawnEnemy('archer', pick()); }
     }
-    if (!S.elite && t >= tune.eliteAt) { S.elite = true; spawnEnemy('elite', pick()); toast('精英 犀王 從日影中走出', 'warn'); }
+    if (!S.elite && t >= tune.eliteAt) { S.elite = true; spawnEnemy('elite', pick()); toast('菁英 犀王 從日影中走出', 'warn'); }
     if (t >= tune.stageTime) {
       state.phase = 'boss';
       const b = spawnEnemy('boss', shadowAngle(), 2); state.bossId = b.id; b.st = 2.0; b.mode = 'enter';
@@ -184,24 +223,15 @@ function updateEnemy(e, dt) {
   const p = state.player;
   e.flash = Math.max(0, e.flash - dt * 6);
   e.touch = Math.max(0, e.touch - dt); e.xunCd = Math.max(0, e.xunCd - dt);
-  e.wet = Math.max(0, e.wet - dt); e.mark = Math.max(0, e.mark - dt);
-  if (e.slow > 0) { e.slow -= dt; if (e.slow <= 0) e.slowF = 0; }
-  if (e.burn > 0) {
-    e.burn -= dt; e.burnAcc += e.burnDps * dt;
-    if (e.burnAcc >= 2.5 || (e.burn <= 0 && e.burnAcc > 0)) { const a = e.burnAcc; e.burnAcc = 0; damage(e, a, { src: 'li', dot: true }); if (e.dead) return; }
-  }
-  e.bound = false;
+  if (e.slow > 0) { e.slow -= dt; if (e.slow <= 0) e.slowF = e.slowA = 0; }
   const dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz) || 0.001;
-  const stunned = e.stun > 0; if (stunned) e.stun -= dt;
-  let slowF = Math.max(e.slowF, 0);
+  let slowF = e.slowF;
   for (const c of state.clouds) if (dist2(e.x, e.z, c.x, c.z) < c.r * c.r) slowF = Math.max(slowF, tune.cloudShadeSlow);
-  for (const f of state.fx) if (f.type === 'zone' && dist2(e.x, e.z, f.x, f.z) < f.r * f.r) {
-    if (br('kun_bind')) { slowF = Math.max(slowF, e.kind === 'boss' ? 0.3 : 0.6); e.bound = true; } else slowF = Math.max(slowF, tune.kunSlow);
-  }
-  let spd = e.spd * (1 - slowF) * groundSlow(e.x, e.z) * (e.crowd ? 1 + tune.crowdBonus : 1);
-  if (stunned && e.kind !== 'boss') spd = 0;
+  const spd = e.spd * (1 - slowF) * groundSlow(e.x, e.z) * (e.crowd ? 1 + tune.crowdBonus : 1);
+  const rate = 1 - e.slowA; // attack speed: its wind-ups and rests, and the warning it owns, run at this
+  if (e.hz) e.hz.rate = rate;
   let mx = 0, mz = 0;
-  e.st -= dt;
+  e.st -= dt * rate;
   const k = e.kind;
   if (k === 'chaser') { mx = dx / d; mz = dz / d; }
   else if (k === 'archer') {
@@ -209,14 +239,14 @@ function updateEnemy(e, dt) {
       const keep = tune.archerKeep;
       const side = (e.id % 2 ? 1 : -1) * 0.6;
       if (d > keep + 1) { mx = dx / d; mz = dz / d; } else if (d < keep - 1.5) { mx = -dx / d; mz = -dz / d; } else { mx = -dz / d * side; mz = dx / d * side; }
-      if (e.st <= 0 && d < keep + 4 && !stunned) {
+      if (e.st <= 0 && d < keep + 4) {
         e.mode = 'aim'; e.st = tune.archerAim; e.dirX = dx / d; e.dirZ = dz / d;
         e.hz = hazardLane(e, 14, 0.55, tune.archerAim, 'bolt', 14, 1.1);
       }
     } else if (e.mode === 'aim') {
       if (e.hz) { e.hz.x = e.x; e.hz.z = e.z; }
       if (e.st <= 0) {
-        state.bolts.push({ x: e.x + e.dirX * 0.6, z: e.z + e.dirZ * 0.6, vx: e.dirX * tune.boltSpeed, vz: e.dirZ * tune.boltSpeed, life: 14 / tune.boltSpeed, dmg: e.dmg, dodged: false });
+        state.bolts.push({ x: e.x + e.dirX * 0.6, z: e.z + e.dirZ * 0.6, vx: e.dirX * tune.boltSpeed, vz: e.dirZ * tune.boltSpeed, life: 14 / tune.boltSpeed, dmg: e.dmg, dodged: false, owner: e });
         removeHz(e); e.mode = 'move'; e.st = tune.archerEvery2 * (0.85 + rng() * 0.3); sfx('shoot');
       }
     }
@@ -225,7 +255,7 @@ function updateEnemy(e, dt) {
     const cdist = tune.chargeDist * (state.law === 'marsh' ? tune.marshChargeMult : 1) * (k === 'elite' ? 1.2 : 1);
     if (e.mode === 'move') {
       mx = dx / d; mz = dz / d;
-      if (d < tune.chargeRange + (k === 'elite' ? 2 : 0) && e.st <= 0 && !stunned) {
+      if (d < tune.chargeRange + (k === 'elite' ? 2 : 0) && e.st <= 0) {
         e.mode = 'wind'; e.st = windup; e.dirX = dx / d; e.dirZ = dz / d; e.credit = false; e.hitP = false;
         e.hz = hazardLane(e, cdist + e.r, e.r * 2 + 0.6, windup, 'charge', cdist + e.r + 0.45, (e.r + 0.45) * 2); sfx('warn');
       }
@@ -239,22 +269,30 @@ function updateEnemy(e, dt) {
         if (p.inv > 0 && p.dash > -tune.dodgeInvuln) { e.credit = true; dodgeSuccess(e); }
         else if (hurt(e.dmg, e.kind)) e.hitP = true;
       }
-      if (e.left <= 0 || Math.hypot(e.x, e.z) > state.radius - 0.5) {
+      if (pushOffRidge(e) || e.left <= 0 || Math.hypot(e.x, e.z) > state.radius - 0.5) {
         if (e.hz) { state.hazards.splice(state.hazards.indexOf(e.hz), 1); e.hz = null; }
         if (e.credit && !e.hitP) { state.rec.dodgedCharges++; toast('閃過衝鋒', 'good'); events.push({ type: 'dodgedCharge' }); }
         if (k === 'elite' && e.combo === 0) { e.combo = 1; e.mode = 'move'; e.st = 0.35; }
         else { e.combo = 0; e.mode = 'rest'; e.st = tune.chargeRest; }
       }
     } else if (e.mode === 'rest') { if (e.st <= 0) { e.mode = 'move'; e.st = 0.6 + rng() * 0.8; } }
-    if (e.mode === 'move' && k === 'elite' && e.combo === 1 && e.st <= 0 && !stunned) {
+    if (e.mode === 'move' && k === 'elite' && e.combo === 1 && e.st <= 0) {
       e.mode = 'wind'; e.st = 0.7; e.dirX = dx / d; e.dirZ = dz / d; e.credit = false; e.hitP = false;
       e.hz = hazardLane(e, cdist + e.r, e.r * 2 + 0.6, 0.7, 'charge', cdist + e.r + 0.45, (e.r + 0.45) * 2); sfx('warn');
     }
   } else if (k === 'boss') updateBoss(e, dt, dx, dz, d);
   // Wind law moves everyone.
   if (state.wind.on > 0 && e.kind !== 'boss') { e.x += Math.sin(state.wind.dir) * tune.windPush * dt; e.z += Math.cos(state.wind.dir) * tune.windPush * dt; }
+  // 兌's pool draws ordinary enemies to its middle.
+  if (e.mode !== 'charge' && !passesRidge(e)) for (const b of state.pools) {
+    const l = Math.hypot(b.x - e.x, b.z - e.z);
+    if (l < b.r + e.r && l > 0.3) { e.x += (b.x - e.x) / l * tune.duiPull * dt; e.z += (b.z - e.z) / l * tune.duiPull * dt; }
+  }
+  if (mx || mz) [mx, mz] = steerRound(e, mx, mz);
   if (e.mode !== 'charge') { e.x += mx * spd * dt; e.z += mz * spd * dt; if (mx || mz) e.yaw = Math.atan2(mx, mz); }
+  if (e.mode !== 'charge') pushOffRidge(e);
   clampToField(e, 0.3);
+  if (e.hz && (e.mode === 'wind' || e.mode === 'aim')) { e.hz.x = e.x; e.hz.z = e.z; } // drawn into a pool, its warning comes along
   // Contact.
   if (e.mode !== 'charge' && e.touch <= 0 && dist2(e.x, e.z, p.x, p.z) < (e.r + 0.42) ** 2) {
     if (p.inv > 0 && p.dash > -tune.dodgeInvuln) dodgeSuccess(e);
@@ -298,7 +336,8 @@ function updateBoss(e, dt, dx, dz, d) {
   } else if (e.mode === 'bfan') {
     if (e.st <= 0) {
       const hz = e.hz, a = Math.atan2(p.x - hz.x, p.z - hz.z), dd = Math.hypot(p.x - hz.x, p.z - hz.z);
-      if (dd < hz.r && Math.abs(angDiff(a, hz.dir)) < hz.arc / 2) { if (p.inv > 0 && p.dash > -tune.dodgeInvuln) dodgeSuccess(null); else hurt(tune.bossFanDmg, 'boss'); }
+      if (state.ridge && ridgeBetween(state.ridge, hz.x, hz.z, p.x, p.z)) ridgeStops(e); // the rock stops his arrows
+      else if (dd < hz.r && Math.abs(angDiff(a, hz.dir)) < hz.arc / 2) { if (p.inv > 0 && p.dash > -tune.dodgeInvuln) dodgeSuccess(null); else hurt(tune.bossFanDmg, 'boss'); }
       for (let i = 0; i < 26; i++) { // the arrows land
         const aa = hz.dir + (rng() - 0.5) * hz.arc, rr = 1.5 + rng() * (hz.r - 1.5);
         state.fx.push({ type: 'rain', x: hz.x + Math.sin(aa) * rr, z: hz.z + Math.cos(aa) * rr, t: 0, dur: 0.35 + rng() * 0.2 });
@@ -317,49 +356,79 @@ function updateBoss(e, dt, dx, dz, d) {
 function removeHz(e) { if (e.hz) { const i = state.hazards.indexOf(e.hz); if (i >= 0) state.hazards.splice(i, 1); e.hz = null; } }
 
 // ---- Damage -------------------------------------------------------------------------------
-function link(name, text) { // a skill link fired: say so, first time large, then now and again
+function link(name, text) { // two trigrams worked together (through a branch, or 兌's pool): say so, first time large, then now and again
   const now = state.totalTime;
   if (!state.linkSeen[name]) { state.linkSeen[name] = true; toast(`連動：${text}`, 'link', 3.2); state.linkLast[name] = now; events.push({ type: 'link', name }); return; }
   if (now - (state.linkLast[name] || -99) > 9) { state.linkLast[name] = now; toast(`連動：${text}`, 'link', 1.8); }
 }
-function critChance(src) {
-  let c = tune.baseCrit + (src === 'qian' ? tune.qianCrit : 0);
-  if (br('qian_move') && state.player.moveT >= 2) c += 0.25;
-  return c;
-}
+const critChance = () => tune.baseCrit + (br('qian_crit') ? tune.qianCritUp : 0);
+// o: src the trigram; proc an added hit, dot damage over time, neither a direct hit; crit a sure
+// critical; bolt an added lightning bolt, the one added hit 附火 lets set fire.
 function damage(e, amt, o) {
   if (e.dead) return;
-  let a = amt;
-  if (e.bound) a *= 1.2;
-  if (e.crowd) a *= 1 + tune.crowdVuln;
-  let crit = false;
-  if (!o.dot && !o.proc) {
-    crit = o.crit !== undefined ? o.crit : rng() < critChance(o.src);
-    if (crit) a *= tune.critMult;
-  }
+  const direct = !o.proc && !o.dot, crit = direct && (o.crit || rng() < critChance());
+  const a = amt * (e.crowd ? 1 + tune.crowdVuln : 1) * (crit ? tune.critMult : 1);
   state.rec.dmgTotal += a; if (o.dot) state.rec.dmgDot += a;
   e.hp -= a; e.flash = Math.min(1, e.flash + (o.dot ? 0.25 : 0.8));
   if (crit) state.fx.push({ type: 'crit', x: e.x, z: e.z, t: 0, dur: 0.5, v: Math.round(a) });
-  if (!o.proc && !o.dot) {
-    if (o.src !== 'li' && br('li_ignite') && rng() < 0.3) applyBurn(e, true);
-    if (e.mark > 0 && br('dui_share')) {
-      near(e.x, e.z, 3, f => { if (f !== e && f.mark > 0) damage(f, a * 0.25, { src: 'dui', proc: true }); });
-    }
+  if (e.hp <= 0) { e.hp = 0; e.dead = true; state.deaths.push({ e, o }); }
+  if (direct) {
+    const pool = state.pools.find(b => inPool(b, e));
+    if (pool) state.queue.push(() => share(pool, e, a, o.src));
+    if (crit && br('zhen_crit')) state.queue.push(() => critBolt(e, o.src));
   }
-  if (e.hp <= 0) kill(e, o);
+  if (!e.dead && o.src !== 'li' && br('li_ignite') && (direct || o.bolt)) { applyBurn(e); link('fire', '其他卦技點燃了敵人'); }
 }
-function applyBurn(e, spread) {
-  e.burn = tune.burnTime; e.burnDps = tune.burnDps * (1 + tune.lvDmg * ((skill('li')?.lv || 1) - 1)); e.burnSpread = spread;
+// Added hits wait here until the step's direct hits are done. None of them queues another.
+function runQueue() { while (state.queue.length) state.queue.shift()(); }
+const inPool = (b, e) => dist2(b.x, b.z, e.x, e.z) < (b.r + e.r) * (b.r + e.r);
+function share(pool, from, a, src) { // 兌: part of a wound in the pool goes to one other enemy in it
+  let to = null, bd = 1e9;
+  for (const f of state.enemies) {
+    if (f === from || f.dead || !inPool(pool, f)) continue;
+    const d = dist2(from.x, from.z, f.x, f.z); if (d < bd) { bd = d; to = f; }
+  }
+  if (!to) return;
+  state.fx.push({ type: 'share', x: from.x, z: from.z, x1: to.x, z1: to.z, t: 0, dur: 0.25 });
+  damage(to, a * (br('dui_share') ? tune.duiShareUp : tune.duiShare), { src: 'dui', proc: true });
+  if (src !== 'dui') link('share', '水澤把傷害傳給另一名敵人');
 }
+function critBolt(e, src) { // 雷鳴
+  const p = state.player; if (p.critBolt > 0) return;
+  const to = e.dead ? nearest(e.x, e.z, tune.zhenJumpRange) : e; if (!to) return;
+  p.critBolt = tune.zhenCritEvery;
+  bolt(to.x, to.z, 0.6); damage(to, pct(tune.zhenCritCoef), { src: 'zhen', proc: true, bolt: true });
+  if (src !== 'zhen') link('crit', '暴擊引來一道落雷');
+}
+function dodgeBolt() { // 驚動
+  const p = state.player, to = nearest(p.x, p.z, tune.detectRange); if (!to) return;
+  bolt(to.x, to.z, 0.6); damage(to, pct(tune.zhenDodgeCoef), { src: 'zhen', proc: true, bolt: true });
+  link('dodge', '閃過攻擊，落雷擊中敵人');
+}
+function applySlow(e, move, atk, time) {
+  if (e.kind === 'boss') return;
+  const k = e.kind === 'elite' ? tune.eliteSlowK : 1;
+  e.slow = Math.max(e.slow, time); e.slowF = Math.max(e.slowF, move * k); e.slowA = Math.max(e.slowA, atk * k);
+}
+function applyBurn(e) { // a second fire only starts the time again; the next tick keeps its moment
+  if (e.burn <= 0) e.burnNext = tune.dotTick;
+  e.burn = tune.burnTime; e.burnDps = pct(br('li_hot') ? tune.burnCoefUp : tune.burnCoef, skill('li'));
+}
+function heal(v) { // what is over the maximum becomes a shield with 承載
+  const p = state.player, used = Math.min(p.maxHp - p.hp, v);
+  p.hp += used;
+  if (v > used && br('kun_shield')) p.shield = Math.min(shieldCap(), p.shield + v - used);
+}
+const shieldCap = () => state.player.maxHp * tune.kunShieldCap;
+function resolveDeaths() { for (const d of state.deaths.splice(0)) kill(d.e, d.o); }
 function kill(e, o) {
-  e.dead = true; e.hp = 0;
   const p = state.player, R = state.rec;
   R.kills++; state.kills++; R.byKind[e.kind]++;
   if (dist2(e.x, e.z, p.x, p.z) < 2.6 * 2.6) R.closeKills++;
   const now = state.totalTime; state.killTimes.push(now);
   while (state.killTimes.length && now - state.killTimes[0] > 0.6) state.killTimes.shift();
   if (state.killTimes.length >= 4) R.burstKills += state.killTimes.length === 4 ? 4 : 1;
-  if (e.kind === 'archer') R.archerBy[o.dot ? 'dot' : o.area ? 'area' : 'direct']++;
+  if (e.kind === 'archer') R.archerBy[o.dot ? 'dot' : o.proc ? 'proc' : 'direct']++;
   state.score += e.xp;
   let v = e.xp * (state.law === 'plenty' ? tune.plentyXp : 1);
   if (state.stage === 1 && state.stageT < 30) v = Math.max(v, tune.firstXp);
@@ -367,11 +436,6 @@ function kill(e, o) {
     for (let i = 0; i < 10; i++) state.gems.push({ x: e.x + (rng() - 0.5) * 3, z: e.z + (rng() - 0.5) * 3, v: v / 10, fly: 0 });
   } else state.gems.push({ x: e.x, z: e.z, v, fly: 0 });
   if (rng() < tune.pillChance) state.pills.push({ x: e.x + 0.3, z: e.z });
-  if (e.burn > 0 && br('li_seed') && !o.seed) {
-    state.fx.push({ type: 'blast', x: e.x, z: e.z, r: 1.6, t: 0, dur: 0.3, c: 'li' });
-    near(e.x, e.z, 1.6, f => damage(f, 12, { src: 'li', proc: true, seed: true, area: true }));
-  }
-  if (o.src === 'dui' && br('dui_joy') && p.joy < 3) { p.joy++; p.hp = Math.min(p.maxHp, p.hp + 1); }
   if (e.kind === 'boss') { state.phase = 'clear'; state.clearT = 0; state.hazards = []; sfx('clear'); events.push({ type: 'bossDown' }); }
   sfx('kill');
 }
@@ -380,13 +444,7 @@ function hurt(amt, src) {
   const p = state.player;
   if (p.inv > 0 || p.hurt > 0 || state.phase === 'clear') return false;
   let a = amt;
-  if (p.shield > 0) {
-    const s = Math.min(p.shield, a); p.shield -= s; a -= s;
-    if (p.shield <= 0 && br('gen_burst') && p.burstCd <= 0) {
-      p.burstCd = 4; state.fx.push({ type: 'blast', x: p.x, z: p.z, r: 3, t: 0, dur: 0.35, c: 'gen' });
-      near(p.x, p.z, 3, f => damage(f, 35, { src: 'gen', proc: true, area: true }));
-    }
-  }
+  if (p.shield > 0) { const s = Math.min(p.shield, a); p.shield -= s; a -= s; }
   p.hp -= a; state.rec.dmgTaken += amt; p.hurt = tune.hurtInvuln; state.hurtFlash = 1;
   sfx('hurt'); events.push({ type: 'hurt', amt, src });
   if (p.hp <= 0) { p.hp = 0; state.dead = true; }
@@ -394,13 +452,14 @@ function hurt(amt, src) {
 }
 
 // ---- Dodge --------------------------------------------------------------------------------
+const dodgeMax = () => tune.dodgeCharges + (br('xun_dodge') ? tune.xunDodgeUp : 0);
 function tryDodge(mx, mz) {
   const p = state.player;
   if (p.charges < 1 || p.dash > 0) return;
   let dx = mx, dz = mz;
   if (!dx && !dz) { dx = Math.sin(p.face); dz = Math.cos(p.face); }
   const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-  p.charges--; p.dash = tune.dodgeTime; p.inv = tune.dodgeInvuln; p.dx = dx; p.dz = dz; p.dodgeN++; p.dodged = [];
+  p.charges--; p.dash = tune.dodgeTime; p.inv = tune.dodgeInvuln; p.dx = dx; p.dz = dz; p.dodgeN++; p.dodged = []; p.dodgeBolt = false;
   sfx('dodge'); events.push({ type: 'dodge' });
   // Dash out of a charge lane that is about to fire, or firing: credit for the dodge.
   for (const e of state.enemies) {
@@ -408,8 +467,7 @@ function tryDodge(mx, mz) {
     if ((e.mode === 'wind' || e.mode === 'bwind') && e.st > 0.5) continue;
     if (inLane(e.hz, p.x, p.z, 0.4)) e.credit = true;
   }
-  if (br('xun_gust')) p.gust = 2.5;
-  if (br('kan_dodge') && p.kanDodge <= 0 && has('kan')) { p.kanDodge = 1.5; castKan(); }
+  if (br('xun_gust')) state.gusts.push({ x: p.x, z: p.z, r: tune.xunGustRadius, t: 0, dur: tune.xunGustTime, next: tune.dotTick });
 }
 function inLane(hz, x, z, pad) {
   const rx = x - hz.x, rz = z - hz.z, along = rx * hz.dx + rz * hz.dz, across = Math.abs(-rx * hz.dz + rz * hz.dx);
@@ -420,162 +478,136 @@ function dodgeSuccess(e) {
   if (e && p.dodged.includes(e.id)) return;
   if (e) p.dodged.push(e.id);
   state.dodgeFlash = 1;
-  if (e && has('zhen') && p.dodged.length <= 3) {
-    const big = br('zhen_dodge');
-    strike(e.x, e.z, big ? 2.5 : tune.zhenRadius, zhenDmg() * (big ? 2.5 : 1), true);
-    link('dodgeZhen', '閃避穿過敵人，落雷擊中它');
-  }
+  if (br('zhen_dodge') && !p.dodgeBolt) { p.dodgeBolt = true; state.queue.push(dodgeBolt); } // once a dash
   events.push({ type: 'dodgeHit' });
 }
 
 // ---- Skills -------------------------------------------------------------------------------
-const lvMul = s => 1 + tune.lvDmg * (s.lv - 1);
-const sizeMul = s => 1 + 0.15 * ((s.lv >= 3) + (s.lv >= 5));
-const extra = s => (s.lv >= 3) + (s.lv >= 5);
+const lvMul = s => 1 + tune.lvDmg * Math.floor(s.lv / 2); // levels 2, 4, 6 and 8 raise a skill's own damage
 const worldDmg = () => state.law === 'cloud' ? tune.cloudDmgMult : 1;
-const zhenDmg = () => tune.zhenDmg * lvMul(skill('zhen') || { lv: 1 }) * worldDmg();
-function cdOf(key, s) {
-  const base = { qian: tune.qianCd, kan: tune.kanCd, gen: tune.genCd, kun: tune.kunCd, zhen: tune.zhenCd, li: tune.liCd, dui: tune.duiCd }[key] || 1;
-  return base * (1 - tune.lvCd * (s.lv - 1)) * (state.law === 'cloud' ? tune.cloudCdMult : 1);
-}
+// A share of the base damage. With a skill, its level counts; without (a branch's added hit), not.
+const pct = (coef, s) => tune.baseDmg * coef * (s ? lvMul(s) : 1) * worldDmg();
+const cdOf = key => tune[key + 'Cd'] * (state.law === 'cloud' ? tune.cloudCdMult : 1);
+const anyWithin = r => { const p = state.player; let y = false; near(p.x, p.z, r, () => { y = true; }); return y; };
+const qianSureNext = s => ((s.casts || 0) + 1) % tune.qianSureEvery === 0;
 
 function castQian(s) {
   const p = state.player, t = nearest(p.x, p.z, tune.qianRange);
   if (!t) return false;
-  const n = 1 + extra(s) + (br('qian_more') ? 2 : 0), base = Math.atan2(t.x - p.x, t.z - p.z);
-  for (let i = 0; i < n; i++) {
-    const a = base + (i - (n - 1) / 2) * 0.16, crit = i === 0 ? rng() < critChance('qian') : false;
-    const big = crit && br('qian_pierce');
-    state.shots.push({ x: p.x, z: p.z, vx: Math.sin(a) * tune.qianSpeed, vz: Math.cos(a) * tune.qianSpeed, life: tune.qianRange / tune.qianSpeed + 0.1,
-      dmg: tune.qianDmg * lvMul(s) * worldDmg(), pierce: tune.qianPierce + (big ? 3 : 0), hit: [], crit, big });
-  }
+  const crit = qianSureNext(s), base = Math.atan2(t.x - p.x, t.z - p.z);
+  s.casts = (s.casts || 0) + 1;
+  const sword = (a, dmg) => state.shots.push({ x: p.x, z: p.z, vx: Math.sin(a) * tune.qianSpeed, vz: Math.cos(a) * tune.qianSpeed,
+    life: tune.qianRange / tune.qianSpeed, dmg, pierce: br('qian_pierce') ? tune.qianPierceUp : tune.qianPierce, hit: [], crit });
+  sword(base, pct(tune.qianCoef, s));
+  if (br('qian_side')) for (let i = 0; i < tune.qianSideN; i++) sword(base + (i % 2 ? -1 : 1) * tune.qianSideAngle * (1 + Math.floor(i / 2)), pct(tune.qianSideCoef));
   sfx('sword'); return true;
 }
-function castKan() {
-  const s = skill('kan'), p = state.player;
-  const R = tune.kanRadius * sizeMul(s) * (br('kan_big') ? 1.45 : 1);
-  state.fx.push({ type: 'tide', x: p.x, z: p.z, r: 0.3, R, t: 0, dur: 0.5, hit: [], dmg: tune.kanDmg * lvMul(s) * worldDmg() });
+function castKan(s) {
+  const p = state.player, R = br('kan_big') ? tune.kanBigRadius : tune.kanRadius;
+  if (!anyWithin(R)) return false;
+  const ring = { type: 'tide', x: p.x, z: p.z, r: 0.3, R, t: 0, dur: tune.kanSpread, hit: [], dmg: pct(tune.kanCoef, s) };
+  state.fx.push(ring);
+  if (br('kan_echo')) state.fx.push({ ...ring, hit: [], dmg: ring.dmg * tune.kanEchoMult, proc: true, delay: tune.kanEchoDelay });
   sfx('tide'); return true;
 }
 function castGen(s) {
-  const p = state.player, cands = [];
-  near(p.x, p.z, 8, e => cands.push(e));
-  if (!cands.length) return false;
-  const R = tune.genRadius * sizeMul(s) * (br('gen_more') ? 1.4 : 1);
-  const score = c => { let n = 0; near(c.x, c.z, R, () => n++); return n; };
-  const sample = cands.slice(0, 30).map(c => ({ c, n: score(c) })).sort((a, b) => b.n - a.n);
-  const spots = [sample[0].c];
-  if (br('gen_more')) { const s2 = sample.find(o => dist2(o.c.x, o.c.z, spots[0].x, spots[0].z) > R * R * 2); if (s2) spots.push(s2.c); }
-  for (const c of spots) {
-    const offs = []; for (let i = 0; i < 6; i++) { const a = rng() * TAU, r = rng() * R * 0.8; offs.push([Math.sin(a) * r, Math.cos(a) * r, 0.6 + rng() * 0.6]); }
-    state.fx.push({ type: 'spike', x: c.x, z: c.z, r: R, t: 0, dur: 0.6, offs });
-    near(c.x, c.z, R, e => {
-      let st = tune.genStun;
-      if (e.slow > 0) { st *= 2; link('genSlow', '岩刺讓減速的敵人暈眩加倍'); }
-      e.stun = Math.max(e.stun, e.kind === 'boss' ? 0 : st);
-      damage(e, tune.genDmg * lvMul(s) * worldDmg(), { src: 'gen', area: true });
-    });
-  }
+  const p = state.player, t = nearest(p.x, p.z, tune.detectRange);
+  if (!t) return false;
+  const l = Math.hypot(t.x - p.x, t.z - p.z) || 1, ux = -(t.z - p.z) / l, uz = (t.x - p.x) / l; // across the way to you
+  const g = { x: t.x, z: t.z, ux, uz, len: tune.genLen * (br('gen_long') ? 1 + tune.genLenUp : 1), wide: tune.genWide, t: 0, dur: tune.genTime, returned: false };
+  const hits = []; near(g.x, g.z, g.len / 2 + 1, e => { if (ridgeDist(g, e.x, e.z) <= e.r) hits.push(e); });
+  for (const e of hits) damage(e, pct(tune.genCoef, s), { src: 'gen' });
+  const out = k => Math.hypot(g.x + k * g.len / 2 * ux, g.z + k * g.len / 2 * uz) > state.radius;
+  while (g.len >= tune.genMinLen && (out(1) || out(-1))) g.len -= 0.25; // at the rim: shorter, or only the hit
+  if (state.ridge) endRidge();
+  if (g.len >= tune.genMinLen) state.ridge = g;
+  state.fx.push({ type: 'blast', x: g.x, z: g.z, r: 1, t: 0, dur: 0.25, c: 'gen' });
   sfx('rock'); return true;
 }
+function endRidge() {
+  const g = state.ridge; state.ridge = null;
+  if (!br('gen_burst')) return;
+  for (const k of [-0.35, 0, 0.35]) state.fx.push({ type: 'blast', x: g.x + g.ux * g.len * k, z: g.z + g.uz * g.len * k, r: tune.genBurstR, t: 0, dur: 0.35, c: 'gen' });
+  state.queue.push(() => near(g.x, g.z, g.len / 2 + tune.genBurstR + 1, e => { if (ridgeDist(g, e.x, e.z) <= tune.genBurstR + e.r) damage(e, pct(tune.genBurstCoef), { src: 'gen', proc: true }); }));
+}
 function castKun(s) {
-  const p = state.player, zones = state.fx.filter(f => f.type === 'zone');
-  const max = br('kun_big') ? 2 : 1;
-  while (zones.length >= max) { const z = zones.shift(); z.t = z.dur; }
-  const R = tune.kunRadius * sizeMul(s) * (br('kun_big') ? 1.4 : 1);
-  state.fx.push({ type: 'zone', x: p.x, z: p.z, r: R, t: 0, dur: tune.kunTime + (br('kun_big') ? 2 : 0), tick: 0, dmg: tune.kunDmg * lvMul(s) * worldDmg() });
+  const p = state.player, hits = []; near(p.x, p.z, tune.kunRadius, e => hits.push(e));
+  if (!hits.length) return false;
+  for (const e of hits) damage(e, pct(tune.kunCoef, s), { src: 'kun' });
+  s.count = (s.count || 0) + Math.min(hits.length, tune.kunHealCap);
+  while (s.count >= tune.kunHealHits) { s.count -= tune.kunHealHits; heal(p.maxHp * (br('kun_heal') ? tune.kunHealUp : tune.kunHeal)); }
+  state.fx.push({ type: 'quake', x: p.x, z: p.z, r: tune.kunRadius, t: 0, dur: 0.45 });
   sfx('earth'); return true;
 }
+const WINDING = ['wind', 'aim', 'bwind', 'bfan', 'bwave'];
 function castZhen(s) {
-  const p = state.player, n = tune.zhenTargets + extra(s) + (br('zhen_more') ? 2 : 0), picks = [];
-  const cands = []; for (const e of state.enemies) if (!e.dead && dist2(e.x, e.z, p.x, p.z) < tune.zhenRange * tune.zhenRange) cands.push(e);
-  if (!cands.length) return false;
-  for (let i = 0; i < n && cands.length; i++) picks.push(cands.splice(Math.floor(rng() * cands.length), 1)[0]);
-  for (const e of picks) strike(e.x, e.z, tune.zhenRadius, zhenDmg(), false);
+  const p = state.player, R = tune.detectRange;
+  const calm = state.enemies.filter(e => !(WINDING.includes(e.mode) && e.st > 0));
+  const t = nearest(p.x, p.z, R, calm) || nearest(p.x, p.z, R);
+  if (!t) return false;
+  state.fx.push({ type: 'zmark', x: t.x, z: t.z, r: tune.zhenRadius, t: 0, dur: tune.zhenWarn });
   return true;
 }
-function strike(x, z, r, dmg, fromDodge) {
+function zhenFall(x, z) { // the bolt lands where the ring was drawn, then jumps from whoever was nearest it
+  const s = skill('zhen'), hits = []; near(x, z, tune.zhenRadius, e => hits.push(e));
+  bolt(x, z, tune.zhenRadius);
+  for (const e of hits) damage(e, pct(tune.zhenCoef, s), { src: 'zhen' });
+  if (!hits.length) return;
+  let from = hits[0]; for (const e of hits) if (dist2(x, z, e.x, e.z) < dist2(x, z, from.x, from.z)) from = e;
+  state.queue.push(() => {
+    const done = hits.slice(), n = tune.zhenJumps + (br('zhen_more') ? tune.zhenJumpsUp : 0);
+    for (let i = 0; i < n; i++) {
+      const to = nearest(from.x, from.z, tune.zhenJumpRange, done); if (!to) return;
+      state.fx.push({ type: 'arc', x: from.x, z: from.z, x1: to.x, z1: to.z, k: rng() - 0.5, t: 0, dur: 0.22 });
+      damage(to, pct(tune.zhenJumpCoef, s), { src: 'zhen', proc: true }); done.push(to); from = to;
+    }
+  });
+}
+function bolt(x, z, r) { // the look of one lightning bolt
   const pts = []; let px = x + (rng() - 0.5) * 2, pz = z + (rng() - 0.5) * 2;
   for (let i = 0; i <= 7; i++) { const y = 13 - i * 13 / 7; pts.push([i === 7 ? x : px, y, i === 7 ? z : pz]); px = x + (rng() - 0.5) * 1.2 * (7 - i) / 7; pz = z + (rng() - 0.5) * 1.2 * (7 - i) / 7; }
-  state.fx.push({ type: 'bolt', x, z, r, t: 0, dur: 0.28, pts });
-  near(x, z, r, e => {
-    let d = dmg, st = tune.zhenStun;
-    if (e.wet > 0) {
-      if (br('zhen_wet')) { d *= 2; st = 0.6; link('zhenWet', '雷擊濕身 ×2，暈眩'); }
-      else { d *= tune.linkMult; link('zhenWet', '雷擊濕身 ×1.5'); }
-    }
-    if (e.kind !== 'boss') e.stun = Math.max(e.stun, st);
-    damage(e, d, { src: 'zhen', area: true });
-  });
-  sfx('thunder');
+  state.fx.push({ type: 'bolt', x, z, r, t: 0, dur: 0.28, pts }); sfx('thunder');
 }
 function castLi(s) {
-  const p = state.player, t1 = nearest(p.x, p.z, tune.liRange);
-  if (!t1) return false;
-  const targets = [t1];
-  if (br('li_big')) { const t2 = nearest(p.x, p.z, tune.liRange, [t1]); if (t2) targets.push(t2); }
-  for (const t of targets) {
-    const lead = 0.45; const tx = t.x + (t.mode === 'charge' ? t.dirX * 0 : 0), tz = t.z;
-    state.balls.push({ x0: p.x, z0: p.z, x1: tx, z1: tz, t: 0, dur: lead, r: tune.liRadius * sizeMul(s) * (br('li_big') ? 1.5 : 1), dmg: tune.liDmg * lvMul(s) * worldDmg() });
-  }
+  const p = state.player, t = nearest(p.x, p.z, tune.liRange);
+  if (!t) return false;
+  const l = Math.hypot(t.x - p.x, t.z - p.z) || 1;
+  state.balls.push({ x: p.x, z: p.z, vx: (t.x - p.x) / l * tune.liSpeed, vz: (t.z - p.z) / l * tune.liSpeed, left: tune.liRange, dmg: pct(tune.liCoef, s) });
   sfx('fire'); return true;
 }
 function castDui(s) {
-  const p = state.player, dmg = tune.duiDmg * lvMul(s) * worldDmg(), R = tune.duiRange * sizeMul(s), arc = tune.duiArc * Math.PI / 180;
-  state.fx.push({ type: 'wave', x: p.x, z: p.z, dir: p.face, arc, r: 0.4, R, t: 0, dur: 0.35, hit: [], dmg });
-  if (br('dui_echo')) state.fx.push({ type: 'wave', x: p.x, z: p.z, dir: p.face + Math.PI, arc, r: 0.4, R, t: 0, dur: 0.35, hit: [], dmg });
+  const p = state.player, r = br('dui_big') ? tune.duiRadiusUp : tune.duiRadius, cands = [];
+  for (const e of state.enemies) if (!e.dead && dist2(p.x, p.z, e.x, e.z) < tune.detectRange * tune.detectRange) cands.push(e);
+  if (!cands.length) return false;
+  let at = null, best = 0;
+  for (const c of cands) { let n = 0; near(c.x, c.z, r, () => n++); if (n > best) { best = n; at = c; } }
+  const x = at.x, z = at.z, hits = []; near(x, z, r, e => hits.push(e));
+  for (const e of hits) damage(e, pct(tune.duiCoef, s), { src: 'dui' });
+  state.pools.push({ x, z, r, t: 0, dur: tune.duiTime + (br('dui_long') ? tune.duiTimeUp : 0), next: tune.dotTick, dmg: pct(tune.duiTickCoef, s) });
   sfx('dui'); return true;
 }
+const CASTS = { qian: castQian, kan: castKan, gen: castGen, kun: castKun, zhen: castZhen, li: castLi, dui: castDui };
 
 function updateSkills(dt) {
   const p = state.player;
+  p.critBolt = Math.max(0, p.critBolt - dt);
   for (const s of state.skills) {
     if (s.key === 'xun') continue;
-    s.cd -= dt;
-    if (s.cd <= 0) {
-      let ok = false;
-      if (s.key === 'qian') ok = castQian(s);
-      else if (s.key === 'kan') ok = castKan();
-      else if (s.key === 'gen') ok = castGen(s);
-      else if (s.key === 'kun') ok = castKun(s);
-      else if (s.key === 'zhen') ok = castZhen(s);
-      else if (s.key === 'li') ok = castLi(s);
-      else if (s.key === 'dui') ok = castDui(s);
-      s.cd = ok ? cdOf(s.key, s) : 0.15;
-      s.cdMax = cdOf(s.key, s);
-    }
-  }
-  // 艮's stone shield fills on its own clock.
-  if (has('gen')) {
-    p.shieldT -= dt;
-    if (p.shieldT <= 0) {
-      p.shieldT = tune.genShieldEvery;
-      const cap = tune.genShieldCap + (br('gen_armor') ? 18 : 0);
-      p.shield = Math.min(cap, p.shield + tune.genShieldGain + (br('gen_armor') ? 4 : 0));
-    }
+    s.cd = Math.max(0, s.cd - dt); s.cdMax = cdOf(s.key);
+    if (s.cd <= 0 && CASTS[s.key](s)) s.cd = s.cdMax; // no target: it stays ready
   }
   // 巽's blades.
   const xs = skill('xun');
   if (xs) {
-    const gust = p.gust > 0, n = tune.xunBlades + extra(xs) + (br('xun_more') ? 2 : 0);
-    p.bladeA += tune.xunSpin * (gust ? 1.8 : 1) * dt;
-    const R = tune.xunRadius * (gust ? 1.6 : 1), dmg = tune.xunDmg * lvMul(xs) * worldDmg();
+    const more = br('xun_more'), n = tune.xunBlades + (more ? tune.xunMoreN : 0), R = tune.xunRadius * (more ? 1 + tune.xunMoreRadius : 1);
+    p.bladeA += tune.xunSpin * (p.fast ? tune.xunFastSpin : 1) * dt;
     state.bladeN = n; state.bladeR = R;
     for (let i = 0; i < n; i++) {
-      const a = p.bladeA + i / n * TAU, bx = p.x + Math.sin(a) * R, bz = p.z + Math.cos(a) * R;
-      near(bx, bz, 0.55, e => {
+      const a = p.bladeA + i / n * TAU;
+      near(p.x + Math.sin(a) * R, p.z + Math.cos(a) * R, tune.xunHitR, e => {
         if (e.xunCd > 0) return;
-        e.xunCd = tune.xunHitCd;
-        let d = dmg;
-        if (e.burn > 0) {
-          d *= tune.linkMult; link('xunBurn', '風刃切中灼燒 ×1.5');
-          if (br('xun_fire') && e.burnSpread) {
-            let other = null; near(e.x, e.z, 2.5, f => { if (!other && f !== e && f.burn <= 0) other = f; });
-            if (other) { other.burn = e.burn; other.burnDps = e.burnDps; other.burnSpread = false; }
-          }
-        }
-        if (e.kind !== 'boss') { const l = Math.hypot(e.x - p.x, e.z - p.z) || 1; e.x += (e.x - p.x) / l * tune.xunPush; e.z += (e.z - p.z) / l * tune.xunPush; }
-        damage(e, d, { src: 'xun' });
+        e.xunCd = p.fast ? tune.xunFastCd : tune.xunHitCd;
+        damage(e, pct(tune.xunCoef, xs), { src: 'xun' });
       });
     }
   }
@@ -586,74 +618,48 @@ function updateEffects(dt) {
   // Swords.
   for (const s of state.shots) {
     s.x += s.vx * dt; s.z += s.vz * dt; s.life -= dt;
-    near(s.x, s.z, s.big ? 0.6 : 0.35, e => {
-      if (s.life <= 0 || s.hit.includes(e.id)) return;
+    near(s.x, s.z, tune.qianHitR, e => {
+      if (s.hit.length >= s.pierce || s.hit.includes(e.id)) return;
       s.hit.push(e.id);
-      let crit = s.crit;
-      if (e.stun > 0) { crit = true; link('qianStun', '天劍對暈眩的敵人必定暴擊'); }
-      damage(e, s.dmg, { src: 'qian', crit });
-      if (s.hit.length > s.pierce) s.life = 0;
+      damage(e, s.dmg, { src: 'qian', crit: s.crit });
     });
+    if (s.hit.length >= s.pierce) s.life = 0;
   }
   state.shots = state.shots.filter(s => s.life > 0);
-  // Fireballs.
+  // Fireballs: they burst on the first enemy they meet, or where they run out.
   for (const b of state.balls) {
-    b.t += dt;
-    if (b.t >= b.dur && !b.done) {
-      b.done = true;
-      state.fx.push({ type: 'blast', x: b.x1, z: b.z1, r: b.r, t: 0, dur: 0.35, c: 'li' });
-      near(b.x1, b.z1, b.r, e => {
-        let d = b.dmg; if (e.stun > 0) { d *= tune.linkMult; link('liStun', '火球對暈眩的敵人 ×1.5'); }
-        applyBurn(e, true); damage(e, d, { src: 'li', area: true });
-      });
-      sfx('blast');
-    }
+    b.x += b.vx * dt; b.z += b.vz * dt; b.left -= tune.liSpeed * dt;
+    let met = false; near(b.x, b.z, tune.liHitR, () => { met = true; });
+    if (!met && b.left > 0) continue;
+    b.done = true;
+    const r = br('li_big') ? tune.liRadiusUp : tune.liRadius;
+    state.fx.push({ type: 'blast', x: b.x, z: b.z, r, t: 0, dur: 0.35, c: 'li' });
+    near(b.x, b.z, r, e => { damage(e, b.dmg, { src: 'li' }); if (!e.dead) applyBurn(e); });
+    sfx('blast');
   }
   state.balls = state.balls.filter(b => !b.done);
-  // Fields and waves.
+  // The ridge, rings of water, lightning marks, stones on their way back.
+  if (state.ridge) { state.ridge.t += dt; if (state.ridge.t >= state.ridge.dur) endRidge(); }
   for (const f of state.fx) {
+    if (f.delay > 0) { f.delay -= dt; f.x = p.x; f.z = p.z; continue; } // 疊浪 starts from where you are by then
     f.t += dt;
     if (f.type === 'tide') {
       f.r = 0.3 + (f.R - 0.3) * Math.min(1, f.t / f.dur);
-      if (f.t <= f.dur + 0.05) near(f.x, f.z, f.r + 0.4, e => {
+      near(f.x, f.z, f.r, e => {
         if (f.hit.includes(e.id)) return;
-        if (Math.hypot(e.x - f.x, e.z - f.z) < f.r - 1.2) return;
         f.hit.push(e.id);
-        let d = f.dmg;
-        if (e.burn > 0) { d *= tune.linkMult; e.burn = 0; link('kanBurn', '潮汐澆熄灼燒 ×1.5'); }
-        e.wet = tune.wetTime; e.slow = tune.kanSlowTime; e.slowF = Math.max(e.slowF, tune.kanSlow);
-        if (br('kan_pull') && e.kind !== 'boss') { const l = Math.hypot(e.x - p.x, e.z - p.z) || 1; const m = Math.min(1.2, l - 0.8); e.x -= (e.x - p.x) / l * m; e.z -= (e.z - p.z) / l * m; }
-        damage(e, d, { src: 'kan', area: true });
+        damage(e, f.dmg, { src: 'kan', proc: f.proc });
+        if (!e.dead) applySlow(e, br('kan_deep') ? tune.kanDeepSlow : tune.kanSlow, tune.kanSlowAtk, tune.kanSlowTime);
       });
-    } else if (f.type === 'zone') {
-      f.tick -= dt;
-      if (f.tick <= 0 && f.t < f.dur) {
-        f.tick = tune.kunTick;
-        near(f.x, f.z, f.r, e => {
-          let d = f.dmg; if (e.wet > 0) { d *= tune.linkMult; link('kunWet', '地陣對濕身的敵人 ×1.5'); }
-          if (e.kind !== 'boss' || !br('kun_bind')) { e.slow = Math.max(e.slow, 0.6); e.slowF = Math.max(e.slowF, br('kun_bind') ? 0.6 : tune.kunSlow); }
-          damage(e, d, { src: 'kun', dot: true });
-        });
-      }
-      if (br('kun_gems')) for (const g of state.gems) if (dist2(g.x, g.z, f.x, f.z) < f.r * f.r) g.fly = 1;
-    } else if (f.type === 'wave') {
-      f.r = 0.4 + (f.R - 0.4) * Math.min(1, f.t / f.dur);
-      if (f.t <= f.dur + 0.05) near(f.x, f.z, f.r + 0.3, e => {
-        if (f.hit.includes(e.id)) return;
-        const dd = Math.hypot(e.x - f.x, e.z - f.z); if (dd < f.r - 1.2) return;
-        if (Math.abs(angDiff(Math.atan2(e.x - f.x, e.z - f.z), f.dir)) > f.arc / 2) return;
-        f.hit.push(e.id);
-        let d = f.dmg; if (e.burn > 0) { d *= tune.linkMult; link('duiBurn', '澤音對灼燒的敵人 ×1.5'); }
-        if (e.kind !== 'boss') { e.x += (e.x - f.x) / (dd || 1) * tune.duiPush; e.z += (e.z - f.z) / (dd || 1) * tune.duiPush; e.stun = Math.max(e.stun, tune.duiStun); }
-        if (br('dui_share')) e.mark = 3;
-        damage(e, d, { src: 'dui', area: true });
-      });
+    } else if (f.type === 'zmark') { if (f.t >= f.dur && !f.done) { f.done = true; zhenFall(f.x, f.z); }
+    } else if (f.type === 'shard') { if (f.t >= f.dur && !f.done) { f.done = true; const to = f.to; state.queue.push(() => damage(to, pct(tune.genReturnCoef), { src: 'gen', proc: true })); }
     }
   }
-  state.fx = state.fx.filter(f => f.t < f.dur + (f.type === 'zone' ? 0.4 : 0));
+  state.fx = state.fx.filter(f => f.t < f.dur);
   // Enemy bolts.
   for (const b of state.bolts) {
     b.x += b.vx * dt; b.z += b.vz * dt; b.life -= dt;
+    if (state.ridge && ridgeDist(state.ridge, b.x, b.z) < 0.15) { b.life = 0; ridgeStops(b.owner); continue; }
     if (dist2(b.x, b.z, p.x, p.z) < 0.55 * 0.55) {
       if (p.inv > 0 && p.dash > -tune.dodgeInvuln) { if (!b.dodged) { b.dodged = true; dodgeSuccess(null); } }
       else if (hurt(b.dmg, 'archer')) b.life = 0;
@@ -662,7 +668,7 @@ function updateEffects(dt) {
   state.bolts = state.bolts.filter(b => b.life > 0);
   // Hazards: countdowns and the boss's shock rings.
   for (const h of state.hazards) {
-    h.t += dt;
+    h.t += dt * (h.rate ?? 1);
     if (h.type === 'wave') {
       h.r += tune.waveSpeed * dt;
       const d = Math.hypot(p.x - h.x, p.z - h.z);
@@ -673,7 +679,7 @@ function updateEffects(dt) {
   }
   state.hazards = state.hazards.filter(h => h.type !== 'wave' || h.r < h.max);
   // Gems and pills.
-  const mag = tune.magnetRadius * (br('kun_gems') ? 1.6 : 1);
+  const mag = tune.magnetRadius;
   for (const g of state.gems) {
     const d = Math.hypot(p.x - g.x, p.z - g.z);
     if (d < mag || state.phase === 'clear') g.fly = 1;
@@ -682,8 +688,26 @@ function updateEffects(dt) {
   }
   state.gems = state.gems.filter(g => !g.taken);
   if (state.gems.length > 450) { const extra = state.gems.splice(0, state.gems.length - 450); for (const g of extra) gainXp(g.v); }
-  for (const q of state.pills) if (dist2(q.x, q.z, p.x, p.z) < 1.0) { q.taken = true; p.hp = Math.min(p.maxHp, p.hp + tune.pillHeal); toast(`回復丹 +${tune.pillHeal}`, 'good'); sfx('pill'); }
+  for (const q of state.pills) if (dist2(q.x, q.z, p.x, p.z) < 1.0) { q.taken = true; heal(tune.pillHeal); toast(`回復丹 +${tune.pillHeal}`, 'good'); sfx('pill'); }
   state.pills = state.pills.filter(q => !q.taken);
+}
+// Damage over time: fire, 兌's pools, 巽's whirlwinds. It ticks once every dotTick; a tick that falls
+// on the last moment still counts. EPS takes up the rounding of adding steps.
+const EPS = 1e-6;
+function updateDots(dt) {
+  for (const e of state.enemies) {
+    if (e.dead || e.burn <= 0) continue;
+    e.burn -= dt; e.burnNext -= dt;
+    if (e.burnNext <= EPS) { e.burnNext += tune.dotTick; damage(e, e.burnDps * tune.dotTick, { src: 'li', dot: true }); }
+    if (e.burn <= EPS) e.burn = 0;
+  }
+  const field = (b, dmg, src) => {
+    b.t += dt; b.next -= dt;
+    if (b.next <= EPS) { b.next += tune.dotTick; near(b.x, b.z, b.r, e => damage(e, dmg, { src, dot: true })); }
+    return b.t < b.dur - EPS;
+  };
+  state.pools = state.pools.filter(b => field(b, b.dmg * tune.dotTick, 'dui'));
+  state.gusts = state.gusts.filter(b => field(b, pct(tune.xunGustCoef) * tune.dotTick, 'xun'));
 }
 function gainXp(v) {
   state.xp += v;
@@ -714,15 +738,14 @@ function updateLaw(dt) {
 function updatePlayer(dt, mx, mz) {
   const p = state.player;
   p.px = p.x; p.pz = p.z;
-  p.hurt = Math.max(0, p.hurt - dt); p.gust = Math.max(0, p.gust - dt); p.kanDodge = Math.max(0, p.kanDodge - dt);
-  p.burstCd = Math.max(0, p.burstCd - dt);
-  p.joyT += dt; if (p.joyT >= 1) { p.joyT = 0; p.joy = 0; }
+  p.hurt = Math.max(0, p.hurt - dt);
   const moving = Math.hypot(mx, mz) > 0.15;
   p.moving = moving;
-  p.moveT = moving ? p.moveT + dt : 0;
+  p.moveT = moving ? p.moveT + dt : 0; p.stopT = moving ? 0 : p.stopT + dt;
+  if (p.moveT >= tune.xunFastAfter) p.fast = true; else if (p.stopT >= tune.xunSlowAfter) p.fast = false;
   const lawOn = state.law === 'qian' && p.moveT >= tune.lawMoveAfter;
   state.lawOn = lawOn;
-  if (p.charges < tune.dodgeCharges) {
+  if (p.charges < dodgeMax()) {
     p.rech += dt * (lawOn ? 1 + tune.lawDodgeBonus : 1);
     if (p.rech >= tune.dodgeRecharge) { p.rech = 0; p.charges++; }
   } else p.rech = 0;
@@ -771,6 +794,9 @@ function simStep(dt, mx, mz, dodge) {
   }
   updateSkills(dt);
   updateEffects(dt);
+  runQueue();
+  updateDots(dt);
+  resolveDeaths();
   for (const h of state.hazards) if (h.owner) { const o = state.enemies.find(e => e.id === h.owner); if (!o || o.dead) h.dead = true; }
   state.hazards = state.hazards.filter(h => !h.dead);
   state.enemies = state.enemies.filter(e => !e.dead);
