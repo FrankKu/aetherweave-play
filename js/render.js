@@ -95,19 +95,53 @@ function planarUV(geo, k) { // world-space UVs so the painted texture tiles even
 // ---- Figures: every unit drawn from parts. Facing +z. glow: unlit.
 const C = c => new THREE.Color(c);
 const FIGURES = {
-  player: { max: 1, shadow: 0.55, parts: [
+  // 行旅者, after assets/art/concept/characters/char_traveler_m_ranger-v4.png: big shapes only.
+  // Facing +z, so the character's right is -x: bracer on -x, satchel on the +x hip. The long
+  // ribbon is drawn apart (class Ribbon), since it trails behind the movement.
+  player: { max: 1, shadow: 0.55, ribbon: [0, 1.47, -0.17], parts: [
     { g: 'halo', c: '#8fe6ff', p: [0, 0.05, 0], r: [Math.PI / 2, 0, 0], s: [0.78, 0.78, 0.78], glow: 1 },
-    { g: 'cone', c: '#f4f1e8', p: [0, 0.55, 0], s: [0.5, 1.1, 0.5] },
-    { g: 'cone', c: '#3d72c0', p: [0, 0.42, 0], s: [0.52, 0.5, 0.52] },
-    { g: 'cyl', c: '#2f5fa8', p: [0, 0.86, 0], s: [0.31, 0.12, 0.31] },
-    { g: 'sphere', c: '#3d72c0', p: [0.3, 1.16, 0], s: [0.13, 0.13, 0.13] },
-    { g: 'sphere', c: '#3d72c0', p: [-0.3, 1.16, 0], s: [0.13, 0.13, 0.13] },
-    { g: 'sphere', c: '#ebe5d6', p: [0, 1.15, 0], s: [0.27, 0.3, 0.23] },
-    { g: 'sphere', c: '#f1d2b6', p: [0, 1.5, 0.02], s: [0.17, 0.18, 0.17] },
-    { g: 'cyl', c: '#5a4a7a', p: [0, 1.64, 0], s: [0.4, 0.03, 0.4] },
-    { g: 'cone', c: '#6a5a8c', p: [0, 1.76, 0], s: [0.2, 0.24, 0.2] },
-    { g: 'box', c: '#4aa8e0', p: [0, 1.25, -0.42], r: [0.5, 0, 0], s: [0.09, 0.04, 0.62] },
-    { g: 'box', c: '#4aa8e0', p: [0.12, 1.2, -0.38], r: [0.6, 0.3, 0], s: [0.07, 0.04, 0.5] },
+    // boots, wrapped shins, peacock-blue trousers
+    { g: 'box', c: '#5a3d30', p: [0.14, 0.08, 0.05], s: [0.15, 0.16, 0.3] },
+    { g: 'box', c: '#5a3d30', p: [-0.14, 0.08, 0.05], s: [0.15, 0.16, 0.3] },
+    { g: 'cyl', c: '#d8cfc4', p: [0.14, 0.27, 0], s: [0.085, 0.26, 0.085] },
+    { g: 'cyl', c: '#d8cfc4', p: [-0.14, 0.27, 0], s: [0.085, 0.26, 0.085] },
+    { g: 'capsule', c: '#1c6a86', p: [0.17, 0.6, 0.06], s: [0.37, 0.32, 0.42] },
+    { g: 'capsule', c: '#1c6a86', p: [-0.17, 0.6, 0.06], s: [0.37, 0.32, 0.42] },
+    // cloud-white short coat over a coral lining
+    { g: 'flare', c: '#f0784e', p: [0, 0.93, 0], s: [0.335, 0.08, 0.265] },
+    { g: 'flare', c: '#f4f6f8', p: [0, 1.14, 0], s: [0.325, 0.4, 0.255] },
+    { g: 'sphere', c: '#f4f6f8', p: [0, 1.3, 0], s: [0.31, 0.17, 0.22] },
+    { g: 'sphere', c: '#f4f6f8', p: [0.3, 1.32, 0], s: [0.14, 0.13, 0.14] },
+    { g: 'sphere', c: '#f4f6f8', p: [-0.3, 1.32, 0], s: [0.14, 0.13, 0.14] },
+    { g: 'cyl', c: '#e6edf4', p: [0.39, 1.18, 0], r: [0, 0, 0.35], s: [0.115, 0.26, 0.115] },
+    { g: 'cyl', c: '#e6edf4', p: [-0.39, 1.18, 0], r: [0, 0, -0.35], s: [0.115, 0.26, 0.115] },
+    { g: 'cyl', c: '#f0784e', p: [0.435, 1.05, 0], r: [0, 0, 0.35], s: [0.12, 0.04, 0.12] },
+    { g: 'cyl', c: '#f0784e', p: [-0.435, 1.05, 0], r: [0, 0, -0.35], s: [0.12, 0.04, 0.12] },
+    // left forearm: cloth wrap
+    { g: 'cyl', c: '#e3b08c', p: [0.47, 0.96, 0.03], r: [-0.2, 0, 0.2], s: [0.06, 0.2, 0.06] },
+    { g: 'cyl', c: '#5d7690', p: [0.485, 0.88, 0.05], r: [-0.2, 0, 0.2], s: [0.07, 0.11, 0.07] },
+    // right forearm: the mechanism bracer, brass rims and the jade plate
+    { g: 'cyl', c: '#5e4030', p: [-0.475, 0.92, 0.04], r: [-0.2, 0, -0.2], s: [0.095, 0.24, 0.095] },
+    { g: 'cyl', c: '#d9a441', p: [-0.455, 1.03, 0.02], r: [-0.2, 0, -0.2], s: [0.105, 0.03, 0.105] },
+    { g: 'cyl', c: '#d9a441', p: [-0.495, 0.82, 0.06], r: [-0.2, 0, -0.2], s: [0.1, 0.03, 0.1] },
+    { g: 'box', c: '#7cc4a0', p: [-0.55, 0.94, 0.07], r: [-0.2, 0, -0.2], s: [0.06, 0.12, 0.11] },
+    { g: 'sphere', c: '#e3b08c', p: [0.5, 0.78, 0.08], s: [0.065, 0.08, 0.065] },
+    { g: 'sphere', c: '#e3b08c', p: [-0.51, 0.74, 0.08], s: [0.065, 0.08, 0.065] },
+    // strap from the right shoulder to the left hip, satchel, map tube across the back
+    { g: 'box', c: '#6e4630', p: [0.02, 1.15, 0.235], r: [-0.08, 0, 0.78], s: [0.065, 0.66, 0.03] },
+    { g: 'box', c: '#6e4630', p: [0.02, 1.15, -0.235], r: [0.08, 0, 0.78], s: [0.065, 0.66, 0.03] },
+    { g: 'box', c: '#6e4630', p: [-0.21, 1.42, 0], s: [0.075, 0.09, 0.36] },
+    { g: 'box', c: '#7a4e34', p: [0.4, 0.8, 0.02], s: [0.13, 0.25, 0.32] },
+    { g: 'cyl', c: '#dcc9a4', p: [0, 0.94, -0.36], r: [0, 0, Math.PI / 2], s: [0.075, 0.56, 0.075] },
+    { g: 'cyl', c: '#c98f38', p: [0.3, 0.94, -0.36], r: [0, 0, Math.PI / 2], s: [0.085, 0.07, 0.085] },
+    { g: 'cyl', c: '#c98f38', p: [-0.3, 0.94, -0.36], r: [0, 0, Math.PI / 2], s: [0.085, 0.07, 0.085] },
+    // neckerchief, head, ink-dark hair and high ponytail
+    { g: 'sphere', c: '#f0784e', p: [0, 1.46, 0], s: [0.2, 0.1, 0.19] },
+    { g: 'sphere', c: '#e9b793', p: [0, 1.63, 0.05], s: [0.155, 0.17, 0.155] },
+    { g: 'sphere', c: '#2b2d48', p: [0, 1.69, -0.03], s: [0.185, 0.165, 0.185] },
+    { g: 'sphere', c: '#f0784e', p: [0, 1.8, -0.17], s: [0.07, 0.07, 0.06] },
+    { g: 'sphere', c: '#2b2d48', p: [0, 1.82, -0.29], r: [-0.3, 0, 0], s: [0.11, 0.1, 0.15] },
+    { g: 'cone', c: '#343457', p: [0, 1.68, -0.5], r: [-2.05, 0, 0], s: [0.115, 0.42, 0.09] },
   ] },
   chaser: { max: 280, shadow: 0.5, parts: [
     { g: 'sphere', c: '#c3cbe0', p: [0, 0.52, 0], s: [0.42, 0.36, 0.46] },
@@ -178,6 +212,60 @@ const FIGURES = {
   ] },
 };
 
+// The traveler's ribbon: a chain of points that follows the back of the neck and always trails
+// opposite the movement (art bible 3). View only: it reads positions and the game clock, so it
+// holds still when the game pauses. Look values: ribbon* in config.js.
+const RIB_N = 16, RIB_CORAL = [new THREE.Color('#f0784e'), new THREE.Color('#ff5f2e')], RIB_INK = new THREE.Color('#2f3050');
+const _rc = new THREE.Color(), _ra = new THREE.Vector3(), _rb = new THREE.Vector3();
+class Ribbon {
+  constructor() {
+    this.g = new THREE.BufferGeometry();
+    this.pos = new THREE.BufferAttribute(new Float32Array(RIB_N * 6), 3); this.col = new THREE.BufferAttribute(new Float32Array(RIB_N * 6), 3);
+    this.g.setAttribute('position', this.pos); this.g.setAttribute('color', this.col);
+    const ix = []; for (let i = 0; i < RIB_N - 1; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    this.g.setIndex(ix);
+    this.m = new THREE.Mesh(this.g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, ...R3.figMark }));
+    this.m.frustumCulled = false; R3.scene.add(this.m);
+    this.P = null; this.t = 0;
+  }
+  // e: a figure entry {x, z, yaw, s, bob, squash}; e.vx, e.vz: treat it as moving on the spot (comparison views)
+  update(e, at, t) {
+    const s = e.s || 1, yaw = e.yaw || 0, sn = Math.sin(yaw), cs = Math.cos(yaw), seg = tune.ribbonLen / (RIB_N - 1);
+    const ax = e.x + (at[0] * cs + at[2] * sn) * s, ay = (e.bob || 0) + at[1] * s * (e.squash || 1), az = e.z + (at[2] * cs - at[0] * sn) * s;
+    if (!this.P || Math.hypot(ax - this.P[0].x, az - this.P[0].z) > 4 || t < this.t) { // first frame or a jump: lay it out behind
+      this.P = []; for (let i = 0; i < RIB_N; i++) this.P.push({ x: ax - sn * seg * i * 0.5, y: Math.max(0.1, ay - seg * i * 0.86), z: az - cs * seg * i * 0.5 });
+      this.t = t;
+    }
+    const P = this.P, dt = Math.min(t - this.t, 0.1), n = Math.ceil(dt * 60 - 1e-6), h = n ? dt / n : 0, x0 = P[0].x, y0 = P[0].y, z0 = P[0].z;
+    for (let k = 1; k <= n; k++) {
+      const tk = this.t + h * k, f = k / n;
+      P[0].x = x0 + (ax - x0) * f; P[0].y = y0 + (ay - y0) * f; P[0].z = z0 + (az - z0) * f;
+      for (let i = 1; i < RIB_N; i++) {
+        // No momentum: each point sinks, drifts back on a light breeze and sways, then is pulled to the one ahead. It cannot crumple.
+        const a = P[i - 1], b = P[i], wave = Math.sin(tk * 7 - i * 0.75) * 0.9 * i / RIB_N;
+        b.x += (cs * wave - sn * 0.6 - (e.vx || 0)) * h; b.y -= 1.1 * h; b.z += (-sn * wave - cs * 0.6 - (e.vz || 0)) * h;
+        const bx = b.x - e.x, bz = b.z - e.z, bd = Math.hypot(bx, bz), br = 0.36 * s; // stay outside the body
+        if (bd < br && b.y < 1.4 * s) { const u = bd > 0.01 ? br / bd : 0; b.x = u ? e.x + bx * u : e.x - sn * br; b.z = u ? e.z + bz * u : e.z - cs * br; }
+        const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, l = Math.hypot(dx, dy, dz) || 1e-4;
+        b.x = a.x + dx / l * seg; b.y = Math.max(0.08, a.y + dy / l * seg); b.z = a.z + dz / l * seg;
+      }
+    }
+    this.t = t;
+    // Drawn as a strip turned to the camera, coral running into ink, tapering like a lifted brush.
+    const st = Math.round(tune.ribbonStyle), W2 = tune.ribbonWidth * (st === 2 ? tune.ribbonWideMult : 1) / 2, ink = st === 3 ? tune.ribbonInkShort : tune.ribbonInk;
+    for (let i = 0; i < RIB_N; i++) {
+      const u = i / (RIB_N - 1), p = P[i], a = P[Math.max(0, i - 1)], b = P[Math.min(RIB_N - 1, i + 1)];
+      _ra.set(b.x - a.x, b.y - a.y, b.z - a.z); _rb.copy(R3.camera.position).sub(_v.set(p.x, p.y, p.z)); _ra.cross(_rb).normalize();
+      const w = W2 * (0.55 + 0.45 * Math.min(1, u * 4)) * (u > 0.75 ? 1 - (u - 0.75) / 0.25 * 0.9 : 1);
+      this.pos.setXYZ(i * 2, p.x + _ra.x * w, p.y + _ra.y * w, p.z + _ra.z * w); this.pos.setXYZ(i * 2 + 1, p.x - _ra.x * w, p.y - _ra.y * w, p.z - _ra.z * w);
+      const mix = Math.min(1, Math.max(0, (u - (1 - ink)) / 0.12 + 0.5)), fold = 0.9 + 0.1 * Math.sin(i * 1.3 + this.t * 3);
+      _rc.copy(RIB_CORAL[st === 2 ? 1 : 0]).multiplyScalar(fold).lerp(RIB_INK, mix);
+      this.col.setXYZ(i * 2, _rc.r, _rc.g, _rc.b); _rc.multiplyScalar(0.82); this.col.setXYZ(i * 2 + 1, _rc.r, _rc.g, _rc.b);
+    }
+    this.pos.needsUpdate = this.col.needsUpdate = true; this.m.visible = true;
+  }
+}
+
 class InstPool { // one InstancedMesh, refilled every frame
   constructor(geo, mat, max, order = 0) {
     this.m = new THREE.InstancedMesh(geo, mat, max); this.m.frustumCulled = false; this.m.renderOrder = order;
@@ -215,7 +303,7 @@ function initRender(hudCanvas) {
   hudCanvas.parentNode.insertBefore(gl, hudCanvas);
   let renderer;
   try {
-    renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: !CHEAP, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+    renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: !CHEAP, stencil: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
   } catch (e) { R3 = { failed: String(e) }; return; }
   const touchDev = matchMedia('(pointer: coarse)').matches;
   renderer.setPixelRatio(CHEAP ? 0.5 : Math.min(devicePixelRatio || 1, touchDev ? 1.5 : 2));
@@ -225,12 +313,17 @@ function initRender(hudCanvas) {
   R3 = { gl, renderer, scene, camera, geos: {}, cache: {}, t: 0 };
 
   // Lit, smoothly shaded: the turn from light to shade is continuous (art bible 1: no cel bands, no outlines).
-  R3.lit = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  R3.glow = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  // Figures mark the stencil, and a warning's fill skips marked pixels: the fill reads as lying
+  // under whoever stands in it, while its border stays on top of everything.
+  const FIG = { stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp };
+  R3.figMark = FIG;
+  R3.lit = new THREE.MeshLambertMaterial({ color: 0xffffff, ...FIG });
+  R3.glow = new THREE.MeshBasicMaterial({ color: 0xffffff, ...FIG });
 
   const G = R3.geos;
   G.sphere = new THREE.SphereGeometry(1, 14, 10); G.box = new THREE.BoxGeometry(1, 1, 1);
   G.cone = new THREE.ConeGeometry(1, 1, 12); G.cyl = new THREE.CylinderGeometry(1, 1, 1, 10);
+  G.flare = new THREE.CylinderGeometry(0.72, 1, 1, 14);
   G.capsule = new THREE.CapsuleGeometry(0.5, 1, 4, 10); G.halo = new THREE.TorusGeometry(1, 0.07, 6, 36);
   G.bow = new THREE.TorusGeometry(1, 0.07, 5, 16, Math.PI);
   G.flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
@@ -340,7 +433,7 @@ function buildFigures() {
       R3.scene.add(mesh);
       parts.push({ spec: p, mesh, local, base });
     }
-    R3.batches[kind] = { parts, f };
+    R3.batches[kind] = { parts, f, ribbons: f.ribbon ? Array.from({ length: f.max }, () => new Ribbon()) : null };
   }
   const shMat = new THREE.MeshBasicMaterial({ color: 0x241a30, transparent: true, opacity: 0.28, depthWrite: false });
   R3.shadows = new InstPool(R3.geos.disc, shMat, 420, 1);
@@ -354,6 +447,7 @@ function drawFigures(list, t) {
   for (const kind in R3.batches) {
     const B = R3.batches[kind], arr = byKind[kind] || [], n = Math.min(arr.length, B.f.max);
     for (const P of B.parts) P.mesh.count = n;
+    if (B.ribbons) B.ribbons.forEach((rb, i) => { if (i < n) rb.update(arr[i], B.f.ribbon, t); else rb.m.visible = false; });
     for (let i = 0; i < n; i++) {
       const e = arr[i], s = e.s || 1, sq = e.squash || 1;
       _m.copy(trs(e.x, e.bob || 0, e.z, 0, e.yaw || 0, 0, s, s * sq, s));
@@ -392,14 +486,17 @@ function buildEffects() {
   E.bolt = new InstPool(G.cyl, add(0xffffff, 1), 260, 4);
   E.flame = new InstPool(G.cone, add(0xffffff, 0.9), 300, 4);
   E.arrow = new InstPool(G.octa, new THREE.MeshBasicMaterial({ color: 0xffffff }), 120, 21);
-  E.arrowRim = new InstPool(G.octa, new THREE.MeshBasicMaterial({ color: 0x2a0a08, side: THREE.BackSide }), 120, 20);
+  // Enemy arrows: dark core, warning-red rim (art bible 4).
+  E.arrowRim = new InstPool(G.octa, new THREE.MeshBasicMaterial({ color: 0xd8112b, side: THREE.BackSide }), 120, 20);
   E.mark = new InstPool(G.octa, add(0xffffff, 0.9), 200, 4);
   // Friendly fields fade as effects pile up; enemy warnings never do.
   E.friendly = new MeshPool(add(0xffffff, 0.5), 2);
   E.zone = new MeshPool(new THREE.MeshBasicMaterial({ color: 0xffffff, map: makeTex(256, paintZone), transparent: true, opacity: 0.4, depthWrite: false }), 1);
   // Enemy warnings: solid outline + countdown that closes in. Drawn over everything.
   const warn = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, depthTest: false, fog: false });
-  E.warnFill = new MeshPool(warn(0xd8112b, 0.16), 19);
+  const fill = warn(0xd8112b, 0.16);
+  fill.stencilWrite = true; fill.stencilRef = 1; fill.stencilFunc = THREE.NotEqualStencilFunc;
+  E.warnFill = new MeshPool(fill, 19);
   E.warnLine = new InstPool(G.flat, warn(0xffffff, 1), 900, 22);
   E.warnRing = new MeshPool(warn(0xffffff, 1), 22);
 }

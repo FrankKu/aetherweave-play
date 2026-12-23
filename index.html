@@ -35,6 +35,7 @@
 // ---- Built to be checked ----------------------------------------------------------------
 const params = new URLSearchParams(location.search);
 const tune = new Proxy({}, { get: (_, k) => CONFIG[k].value }); // live: tune.speed is CONFIG.speed.value
+if (['1', '2', '3'].includes(params.get('ribbon'))) CONFIG.ribbonStyle.value = Number(params.get('ribbon'));
 const STEP = 1 / 60;            // simulation step in seconds; motion is per second, never per frame
 const W = 1280, H = 720;        // logical size
 const PIXEL = false;
@@ -441,7 +442,8 @@ function renderWorld() {
       m.material.color.set('#b07cf0'); m.material.opacity = 0.6 * fade * fa;
     } else if (f.type === 'rain') {
       const y = 6 * (1 - k);
-      F.arrow.add(trs(f.x, y + 0.3, f.z, Math.PI / 2, 0, 0, 0.08, 0.08, 0.6), col('#ff5a30'));
+      F.arrow.add(trs(f.x, y + 0.3, f.z, Math.PI / 2, 0, 0, 0.08, 0.08, 0.6), col('#1f2a36'));
+      F.arrowRim.add(trs(f.x, y + 0.3, f.z, Math.PI / 2, 0, 0, 0.14, 0.14, 0.72), null);
     }
   }
   for (const g of state.gems) F.gem.add(trs(g.x, 0.42 + Math.sin(t * 3 + g.x) * 0.08, g.z, 0, t * 2 + g.z, 0, 0.17, 0.26, 0.17), col(g.v >= 10 ? '#e0a8ff' : g.v >= 3 ? '#8fe8ff' : '#fff0a8'));
@@ -455,8 +457,8 @@ function renderWorld() {
   }
   for (const b of state.bolts) {
     const yaw = Math.atan2(b.vx, b.vz);
-    F.arrow.add(trs(b.x, 1.1, b.z, 0, yaw, 0, 0.13, 0.13, 0.6), col('#ff4a24'));
-    F.arrowRim.add(trs(b.x, 1.1, b.z, 0, yaw, 0, 0.2, 0.2, 0.72), null);
+    F.arrow.add(trs(b.x, 1.1, b.z, 0, yaw, 0, 0.15, 0.15, 0.6), col('#1f2a36'));
+    F.arrowRim.add(trs(b.x, 1.1, b.z, 0, yaw, 0, 0.25, 0.25, 0.78), null);
   }
   // Enemy warnings: a three-layer border at the reach of the hit, and a countdown line that closes in.
   for (const h of state.hazards) {
