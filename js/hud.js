@@ -153,10 +153,11 @@ function drawHud() {
     text(t.text, W / 2, ty, size, c);
     ty += size * 1.9; ctx.globalAlpha = 1;
   }
-  // Crit numbers.
-  for (const f of state.fx) if (f.type === 'crit') {
-    const s = project(f.x, 2 + f.t * 2, f.z); if (!s) continue;
-    ctx.globalAlpha = 1 - f.t / f.dur; text(String(f.v), s.x, s.y, 18 * U, '#fff0a0'); ctx.globalAlpha = 1;
+  // Damage numbers: a critical is larger, gold, and stays longer.
+  for (const f of state.nums) {
+    const s = project(f.x + f.side, 1.8 + f.t * 2.4, f.z); if (!s) continue;
+    const k = f.t / f.dur;
+    ctx.globalAlpha = Math.min(1, 2 * (1 - k)); text(String(f.v), s.x, s.y, (f.crit ? 26 + 10 * Math.max(0, 1 - k * 4) : 16) * U, f.crit ? '#ffd860' : '#fdf6e6'); ctx.globalAlpha = 1;
   }
   // Hurt and dodge flashes at the edges.
   if (state.hurtFlash > 0) edgeGlow(`rgba(255,40,30,${0.45 * state.hurtFlash})`);

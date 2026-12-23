@@ -65,9 +65,10 @@
     gateSpread: R(55, 20, 120, 5),          // degrees either side of the sundial shadow that spawn
 
     // ---- Enemies
-    // (provisional) every enemy's HP below is multiplied by this. baseDmg went from 乾's old 14 to
-    // 100, and 7.1 keeps the number of swords a chaser takes. The GDD gives no enemy HP.
-    enemyHpScale: R(7.1, 1, 20, 0.1),
+    // (provisional) every enemy's HP below is multiplied by this; the GDD gives no enemy HP. At 3 a
+    // chaser has 60, so every opening skill but 巽's (50) fells one with a single hit. It was 7.1
+    // until the first playtest: hits felt weak.
+    enemyHpScale: R(3, 1, 20, 0.1),
     eliteSlowK: R(0.5, 0, 1, 0.05),         // an elite takes this share of a slow; it cannot be pulled
     chaserHp: R(20, 5, 100, 1), chaserSpeed: R(3.0, 1, 7, 0.1), chaserDmg: R(8, 1, 40, 1),
     chargerHp: R(50, 10, 300, 5), chargerSpeed: R(2.3, 0.5, 6, 0.1), chargerDmg: R(18, 1, 60, 1),
@@ -150,6 +151,8 @@
     duiShareUp: R(0.25, 0, 1, 0.01),        // 共鳴
     duiTimeUp: R(1, 0.5, 5, 0.5),           // 留澤
 
+    dmgNumbers: R(24, 0, 80, 2),            // view only: damage numbers on screen at most, 0 for none
+    killPuffs: R(7, 0, 12, 1),              // view only: puffs an enemy bursts into
     friendlyFade: R(40, 5, 200, 5),         // friendly effects fade toward 35% as their count nears this
 
     // ---- World laws (thin stand-ins)

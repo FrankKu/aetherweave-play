@@ -582,6 +582,7 @@ function buildEffects() {
   // Enemy arrows: dark core, warning-red rim (art bible 4).
   E.arrowRim = new InstPool(G.octa, new THREE.MeshBasicMaterial({ color: 0xd8112b, side: THREE.BackSide }), 120, 20);
   E.ripple = new InstPool(new THREE.RingGeometry(0.8, 1, 24).rotateX(-Math.PI / 2), add(0xffffff, 0.8), 200, 2); // under whoever 坎 slowed
+  E.puff = new InstPool(G.sphere, new THREE.MeshLambertMaterial({ color: 0xffffff }), 300, 2); // what a fallen enemy bursts into
   // Friendly fields fade as effects pile up; enemy warnings never do.
   E.friendly = new MeshPool(add(0xffffff, 0.5), 2);
   E.zone = new MeshPool(new THREE.MeshBasicMaterial({ color: 0xffffff, map: makeTex(256, paintZone), transparent: true, opacity: 0.4, depthWrite: false }), 1);

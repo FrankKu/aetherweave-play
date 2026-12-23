@@ -33,7 +33,7 @@ function startStage(n) {
   state.stage = n; state.world = worldFor(state.hex); state.law = state.world.law;
   state.stageT = 0; state.phase = 'horde'; state.clearT = 0;
   state.enemies = []; state.shots = []; state.balls = []; state.bolts = []; state.gems = []; state.pills = [];
-  state.fx = []; state.pools = []; state.gusts = []; state.ridge = null; state.queue = []; state.deaths = []; state.hazards = []; state.toasts = []; state.banner = 0;
+  state.fx = []; state.pools = []; state.gusts = []; state.ridge = null; state.queue = []; state.deaths = []; state.nums = []; state.pops = []; state.hazards = []; state.toasts = []; state.banner = 0;
   state.spawn = { chaser: 0.5, charger: 0, archer: 0, elite: false, boss: false, minion: 0, minionA: 0 };
   state.shadowA0 = rng() * TAU; state.bossId = -1;
   state.rec = { kills: 0, closeKills: 0, burstKills: 0, dodgedCharges: 0, dmgDot: 0, dmgTotal: 0, dmgTaken: 0, time: 0,
@@ -370,7 +370,10 @@ function damage(e, amt, o) {
   const a = amt * (e.crowd ? 1 + tune.crowdVuln : 1) * (crit ? tune.critMult : 1);
   state.rec.dmgTotal += a; if (o.dot) state.rec.dmgDot += a;
   e.hp -= a; e.flash = Math.min(1, e.flash + (o.dot ? 0.25 : 0.8));
-  if (crit) state.fx.push({ type: 'crit', x: e.x, z: e.z, t: 0, dur: 0.5, v: Math.round(a) });
+  if (!o.dot) { // a number for every blow; past the limit the oldest goes first
+    state.nums.push({ x: e.x, z: e.z, side: ((e.id * 7) % 5 - 2) * 0.18, v: Math.round(a), crit, t: 0, dur: crit ? 0.7 : 0.45 });
+    if (state.nums.length > tune.dmgNumbers) state.nums.shift();
+  }
   if (e.hp <= 0) { e.hp = 0; e.dead = true; state.deaths.push({ e, o }); }
   if (direct) {
     const pool = state.pools.find(b => inPool(b, e));
@@ -424,6 +427,7 @@ function resolveDeaths() { for (const d of state.deaths.splice(0)) kill(d.e, d.o
 function kill(e, o) {
   const p = state.player, R = state.rec;
   R.kills++; state.kills++; R.byKind[e.kind]++;
+  state.pops.push({ x: e.x, z: e.z, r: e.r, kind: e.kind, a: e.phase, t: 0, dur: 0.4 });
   if (dist2(e.x, e.z, p.x, p.z) < 2.6 * 2.6) R.closeKills++;
   const now = state.totalTime; state.killTimes.push(now);
   while (state.killTimes.length && now - state.killTimes[0] > 0.6) state.killTimes.shift();
@@ -656,6 +660,9 @@ function updateEffects(dt) {
     }
   }
   state.fx = state.fx.filter(f => f.t < f.dur);
+  for (const f of state.nums) f.t += dt;
+  for (const f of state.pops) f.t += dt;
+  state.nums = state.nums.filter(f => f.t < f.dur); state.pops = state.pops.filter(f => f.t < f.dur);
   // Enemy bolts.
   for (const b of state.bolts) {
     b.x += b.vx * dt; b.z += b.vz * dt; b.life -= dt;

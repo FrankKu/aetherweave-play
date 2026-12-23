@@ -543,6 +543,11 @@ function renderWorld() {
       F.arrowRim.add(trs(f.x, y + 0.3, f.z, Math.PI / 2, 0, 0, 0.14, 0.14, 0.72), null);
     }
   }
+  for (const o of state.pops) { // a fallen enemy bursts into puffs that fly out and shrink
+    const k = o.t / o.dur, n = tune.killPuffs * (o.r > 1 ? 2 : 1), out = o.r * (0.5 + 2.2 * (1 - (1 - k) * (1 - k))), s = o.r * 0.42 * (1 - k * k);
+    const c = col({ chaser: '#e9e4da', charger: '#c08a3e', archer: '#c23a34', elite: '#e0a83a', boss: '#f0cf70' }[o.kind]);
+    for (let i = 0; i < n; i++) { const a = o.a + i / n * TAU; F.puff.add(trs(o.x + Math.sin(a) * out, 0.5 + (0.4 + 0.5 * (i % 3)) * k * 1.4, o.z + Math.cos(a) * out, 0, 0, 0, s, s, s), c); }
+  }
   for (const g of state.gems) F.gem.add(trs(g.x, 0.42 + Math.sin(t * 3 + g.x) * 0.08, g.z, 0, t * 2 + g.z, 0, 0.17, 0.26, 0.17), col(g.v >= 10 ? '#e0a8ff' : g.v >= 3 ? '#8fe8ff' : '#fff0a8'));
   for (const q2 of state.pills) F.pill.add(trs(q2.x, 0.5, q2.z, 0, 0, Math.PI / 2, 0.22, 0.2, 0.22), col('#ff6a5a'));
   for (const e of state.enemies) {
