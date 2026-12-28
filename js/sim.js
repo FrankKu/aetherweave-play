@@ -445,7 +445,7 @@ function critBolt(e, src) { // 雷鳴
   if (src !== 'zhen') link('crit', '暴擊引來一道落雷');
 }
 function dodgeBolt() { // 驚動
-  const p = state.player, to = nearest(p.x, p.z, tune.detectRange); if (!to) return;
+  const p = state.player, to = nearest(p.x, p.z, reach(skill('zhen'))); if (!to) return;
   bolt(to.x, to.z, 0.6); damage(to, pct(tune.zhenDodgeCoef), { src: 'zhen', proc: true, bolt: true });
   link('dodge', '閃過攻擊，落雷擊中敵人');
 }
@@ -476,12 +476,13 @@ function kill(e, o) {
   state.pops.push({ x: e.x, z: e.z, r: e.r, kind: e.kind, a: e.phase, t: 0, dur: 0.4 });
   if (e.counts) { R.killAll++; if (state.stageT < 30) R.kill30++; if (dist2(e.x, e.z, p.x, p.z) < tune.yao3Near * tune.yao3Near) R.killNear++; }
   state.score += e.xp;
+  const early = state.stage === 1 && state.stageT < 30; // the first gems fly in by themselves: they tell nothing of how you play
   let v = e.xp * (state.law === 'plenty' ? tune.plentyXp : 1);
-  if (state.stage === 1 && state.stageT < 30) v = Math.max(v, tune.firstXp);
+  if (early) v = Math.max(v, tune.firstXp);
   if (e.kind === 'boss' || e.kind === 'elite') {
-    for (let i = 0; i < 10; i++) state.gems.push({ x: e.x + (rng() - 0.5) * 3, z: e.z + (rng() - 0.5) * 3, v: v / 10, fly: 0, counts: e.counts });
-  } else state.gems.push({ x: e.x, z: e.z, v, fly: 0, counts: e.counts });
-  if (e.counts) R.xpDropped += v;
+    for (let i = 0; i < 10; i++) state.gems.push({ x: e.x + (rng() - 0.5) * 3, z: e.z + (rng() - 0.5) * 3, v: v / 10, fly: 0, counts: e.counts && !early });
+  } else state.gems.push({ x: e.x, z: e.z, v, fly: 0, counts: e.counts && !early });
+  if (e.counts && !early) R.xpDropped += v;
   if (rng() < tune.pillChance) state.pills.push({ x: e.x + 0.3, z: e.z });
   if (e.kind === 'elite' || rng() < tune.boostChance) dropBoost(e);
   if (e.kind === 'elite') { state.chests.push({ x: e.x, z: e.z, fly: 0 }); hold(tune.stopElite); shake(0.45); sfx('blast'); toast('犀王倒下，留下一只寶箱', 'link', 2.6); }
@@ -581,6 +582,7 @@ function sweepXun(s) { // 巽: the blades sweep out once over all they can reach
 // ---- Skills -------------------------------------------------------------------------------
 const lvMul = s => 1 + tune.lvDmg * Math.floor(s.lv / 2); // levels 2, 4, 6 and 8 raise a skill's own damage
 const lvArea = s => 1 + tune.lvArea * Math.floor(s.lv / 2); // and its reach: a radius, 艮's length, 乾's width
+const reach = s => tune.detectRange * lvArea(s); // how far it finds a target, and flies: it grows with the skill
 const worldDmg = () => state.law === 'cloud' ? tune.cloudDmgMult : 1;
 // A share of the base damage. With a skill, its level counts; without (a branch's added hit), not.
 const pct = (coef, s) => tune.baseDmg * coef * (s ? lvMul(s) : 1) * worldDmg();
@@ -590,12 +592,12 @@ const anyWithin = r => { const p = state.player; let y = false; near(p.x, p.z, r
 const qianSureNext = s => ((s.casts || 0) + 1) % tune.qianSureEvery === 0;
 
 function castQian(s) {
-  const p = state.player, t = target(p.x, p.z, tune.qianRange);
+  const p = state.player, t = target(p.x, p.z, reach(s));
   if (!t) return false;
   const crit = qianSureNext(s), base = Math.atan2(t.x - p.x, t.z - p.z);
   s.casts = (s.casts || 0) + 1;
   const sword = (a, dmg) => state.shots.push({ x: p.x, z: p.z, vx: Math.sin(a) * tune.qianSpeed, vz: Math.cos(a) * tune.qianSpeed,
-    life: tune.qianRange / tune.qianSpeed, dmg, wide: lvArea(s), pierce: br('qian_pierce') ? tune.qianPierceUp : tune.qianPierce, hit: [], crit, volley: curVolley });
+    life: reach(s) / tune.qianSpeed, dmg, wide: lvArea(s), pierce: br('qian_pierce') ? tune.qianPierceUp : tune.qianPierce, hit: [], crit, volley: curVolley });
   sword(base, pct(tune.qianCoef, s));
   if (br('qian_side')) for (let i = 0; i < tune.qianSideN; i++) sword(base + (i % 2 ? -1 : 1) * tune.qianSideAngle * (1 + Math.floor(i / 2)), pct(tune.qianSideCoef));
   sfx('sword'); return true;
@@ -610,14 +612,14 @@ function castKan(s) {
 }
 function castXun(s) { // the blade that flies: at an enemy the circle does not reach
   const p = state.player, r = bladeRadius() + tune.xunHitR * lvArea(s), inside = state.enemies.filter(e => dist2(p.x, p.z, e.x, e.z) < (r + e.r) * (r + e.r));
-  const t = target(p.x, p.z, tune.xunFlyRange, inside); if (!t) return false;
+  const t = target(p.x, p.z, reach(s), inside); if (!t) return false;
   const a = Math.atan2(t.x - p.x, t.z - p.z);
-  state.shots.push({ src: 'xun', x: p.x, z: p.z, vx: Math.sin(a) * tune.xunFlySpeed, vz: Math.cos(a) * tune.xunFlySpeed, life: tune.xunFlyRange / tune.xunFlySpeed,
+  state.shots.push({ src: 'xun', x: p.x, z: p.z, vx: Math.sin(a) * tune.xunFlySpeed, vz: Math.cos(a) * tune.xunFlySpeed, life: reach(s) / tune.xunFlySpeed,
     dmg: pct(tune.xunFlyCoef, s), wide: lvArea(s), pierce: tune.xunFlyPierce, hit: [], volley: curVolley });
   sfx('sword'); return true;
 }
 function castGen(s) {
-  const p = state.player, t = target(p.x, p.z, tune.detectRange);
+  const p = state.player, t = target(p.x, p.z, reach(s));
   if (!t) return false;
   const l = Math.hypot(t.x - p.x, t.z - p.z) || 1, ux = -(t.z - p.z) / l, uz = (t.x - p.x) / l; // across the way to you
   const g = { x: t.x, z: t.z, ux, uz, len: tune.genLen * (br('gen_long') ? 1 + tune.genLenUp : 1) * lvArea(s), wide: tune.genWide, t: 0, dur: tune.genTime, returned: false };
@@ -637,7 +639,7 @@ function endRidge() {
   state.queue.push(() => near(g.x, g.z, g.len / 2 + tune.genBurstR + 1, e => { if (ridgeDist(g, e.x, e.z) <= tune.genBurstR + e.r) damage(e, pct(tune.genBurstCoef), { src: 'gen', proc: true }); }));
 }
 function castKun(s) {
-  const p = state.player, t = target(p.x, p.z, tune.detectRange); if (!t) return false;
+  const p = state.player, t = target(p.x, p.z, reach(s)); if (!t) return false;
   const r = tune.kunRadius * lvArea(s), hits = []; near(t.x, t.z, r, e => hits.push(e)); // under them, so it reaches as far as you see
   for (const e of hits) damage(e, pct(tune.kunCoef, s), { src: 'kun' });
   s.count = (s.count || 0) + Math.min(hits.length, tune.kunHealCap);
@@ -647,7 +649,7 @@ function castKun(s) {
 }
 const WINDING = ['wind', 'aim', 'bwind', 'bfan', 'bwave'];
 function castZhen(s) {
-  const p = state.player, R = tune.detectRange;
+  const p = state.player, R = reach(s);
   const calm = state.enemies.filter(e => !(WINDING.includes(e.mode) && e.st > 0));
   const t = target(p.x, p.z, R, calm) || target(p.x, p.z, R);
   if (!t) return false;
@@ -675,15 +677,15 @@ function bolt(x, z, r) { // the look of one lightning bolt
   state.fx.push({ type: 'bolt', x, z, r, t: 0, dur: 0.28, pts }); sfx('thunder');
 }
 function castLi(s) {
-  const p = state.player, t = target(p.x, p.z, tune.liRange);
+  const p = state.player, t = target(p.x, p.z, reach(s));
   if (!t) return false;
   const l = Math.hypot(t.x - p.x, t.z - p.z) || 1;
-  state.balls.push({ x: p.x, z: p.z, vx: (t.x - p.x) / l * tune.liSpeed, vz: (t.z - p.z) / l * tune.liSpeed, left: tune.liRange, r: (br('li_big') ? tune.liRadiusUp : tune.liRadius) * lvArea(s), dmg: pct(tune.liCoef, s), volley: curVolley });
+  state.balls.push({ x: p.x, z: p.z, vx: (t.x - p.x) / l * tune.liSpeed, vz: (t.z - p.z) / l * tune.liSpeed, left: reach(s), r: (br('li_big') ? tune.liRadiusUp : tune.liRadius) * lvArea(s), dmg: pct(tune.liCoef, s), volley: curVolley });
   sfx('fire'); return true;
 }
 function castDui(s) {
   const p = state.player, r = (br('dui_big') ? tune.duiRadiusUp : tune.duiRadius) * lvArea(s), cands = [];
-  for (const e of state.enemies) if (!e.dead && dist2(p.x, p.z, e.x, e.z) < tune.detectRange * tune.detectRange) cands.push(e);
+  for (const e of state.enemies) if (!e.dead && dist2(p.x, p.z, e.x, e.z) < reach(s) ** 2) cands.push(e);
   if (!cands.length) return false;
   let at = null, best = 0;
   for (const c of cands) { let n = 0; near(c.x, c.z, r, e => { n += passesRidge(e) ? tune.duiBig : 1; }); if (n > best) { best = n; at = c; } }

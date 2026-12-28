@@ -200,8 +200,13 @@ function drawHud() {
   // Hurt and dodge flashes at the edges.
   if (state.hurtFlash > 0) edgeGlow(`rgba(255,40,30,${0.45 * state.hurtFlash})`);
   if (state.dodgeFlash > 0) edgeGlow(`rgba(160,230,255,${0.3 * state.dodgeFlash})`);
+  if (canDodgeNow()) { // the moment a dodge would count: say so over the traveler
+    const at = project(p.x, 2.6, p.z), beat = 1 + 0.12 * Math.sin(state.t * 30);
+    if (at) text('閃！', at.x, at.y - 14 * U, 34 * U * beat, '#9fe8ff');
+  }
   if (touchMode) drawTouch();
 }
+const canDodgeNow = () => state.player.charges >= 1 && state.player.dash <= 0 && dangerLanes().length > 0;
 // The artifact, drawn: 古鏡 a round mirror, 銅印 a square seal with its knob.
 function drawArtifactIcon(cx, cy, s, key) {
   const A = ARTIFACTS[key];
@@ -250,7 +255,8 @@ function drawTouch() {
   }
   const b = DODGE_BTN, p = state.player;
   ctx.fillStyle = 'rgba(120,200,255,0.18)'; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, TAU); ctx.fill();
-  ctx.strokeStyle = 'rgba(200,240,255,0.7)'; ctx.lineWidth = 3; ctx.stroke();
+  const now = canDodgeNow(); if (now) { ctx.fillStyle = 'rgba(159,232,255,0.55)'; ctx.fill(); }
+  ctx.strokeStyle = now ? '#ffffff' : 'rgba(200,240,255,0.7)'; ctx.lineWidth = now ? 7 : 3; ctx.stroke();
   text('閃避', b.x, b.y - 8, 24, PAPER);
   const nd = dodgeMax();
   for (let i = 0; i < nd; i++) diamond(b.x - 14 * (nd - 1) + i * 28, b.y + 26, 9, i < p.charges ? '#9fe8ff' : null, 'rgba(230,250,255,0.8)');
@@ -430,6 +436,7 @@ function drawPause() {
 
 // ---- Change-line screen -------------------------------------------------------------------
 const SETTLE_AT = { why: 1.0, flip: 2.0, story: 3.1 }; // s: the lines side by side, why, the turn, what comes next
+const YAO_NONE = { 3: '這關沒有成功閃避', 4: '這關道器沒有觸發齊發' }; // a line at nothing says why
 const DETAIL_BTN = { x: 1030, y: 158, w: 200, h: 44 };
 function drawSettle(S) {
   const E = S.entry, t = S.t, k = clamp((t - SETTLE_AT.flip) / 0.9, 0, 1), top = Math.max(...E.rows.map(r => r.score), 0.01);
@@ -452,6 +459,7 @@ function drawSettle(S) {
     if (on) { ctx.fillStyle = 'rgba(255,226,140,0.16)'; ctx.fillRect(x - 6, y - 17, w + 12, 34); }
     text(YAO_NAMES[r.line], x, y, 18, c, 'left'); text(r.label, x + 66, y, 18, c, 'left');
     if (r.rest) text('上一關變過，這關休息', x + 170, y, 16, c, 'left');
+    else if (r.score <= 0) text((r.line === 4 && state.art.key === 'mirror' && '這關沒有齊發：古鏡要成功閃避才會觸發') || YAO_NONE[r.line] || `這關沒有亮起：${YAO_RECORD[r.line].how}`, x + 170, y, 16, '#a8a0c0', 'left');
     else bar(x + 170, y - 7, S.detail ? 440 : 550, 14, r.score / top, on ? '#ffd870' : yaoColor(r));
     if (S.detail && !r.rest) text(r.shown, x + w, y, 17, c, 'right');
     y += 36;

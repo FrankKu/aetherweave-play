@@ -100,7 +100,7 @@
     baseDmg: R(100, 10, 400, 5),            // B: every ...Coef below multiplies it
     baseCrit: R(0.05, 0, 0.5, 0.01),        // chance on every direct hit
     critMult: R(1.5, 1, 4, 0.1),
-    detectRange: R(16, 4, 24, 0.5),         // m: how far a skill looks for a target. The screen shows 16 to each side, 13 up, 8.5 down
+    detectRange: R(9, 4, 24, 0.5),          // m: how far a skill finds a target at level 1; lvArea grows it, to 16 at level 8. The screen shows 16 to each side, 13 up, 8.5 down
     dotTick: R(1, 0.2, 2, 0.1),             // s between two ticks of damage over time
     lvDmg: R(0.4, 0, 1, 0.01),              // added to a skill's own damage at levels 2, 4, 6 and 8
     lvArea: R(0.2, 0, 0.5, 0.01),          // added to its radius, length or width at the same levels
@@ -119,7 +119,7 @@
     volleyXunCoef: R(0.5, 0.1, 3, 0.05),    // 巽 in a volley: one sweep over its whole circle
 
     // ---- 乾 天行 (sword light through a line of enemies)
-    qianCd: R(1.2, 0.2, 4, 0.05), qianCoef: R(1, 0.1, 4, 0.05), qianPierce: R(5, 1, 20, 1), qianRange: R(16, 4, 24, 0.5),
+    qianCd: R(1.2, 0.2, 4, 0.05), qianCoef: R(1, 0.1, 4, 0.05), qianPierce: R(5, 1, 20, 1),
     qianSureEvery: R(4, 2, 10, 1),          // every n-th cast is a sure critical
     qianSpeed: R(18, 5, 40, 1), qianHitR: R(0.5, 0.1, 1.5, 0.05), // m/s, m (provisional)
     qianPierceUp: R(9, 1, 20, 1),           // 貫日
@@ -133,17 +133,17 @@
     xunSpin: R(5.2, 0.5, 12, 0.1), xunFastSpin: R(1.5, 1, 3, 0.05), // rad/s, times (provisional): two blades come round about once per gap
     xunHitR: R(0.55, 0.1, 1.5, 0.05),       // m (provisional)
     xunFlyCd: R(1.5, 0.3, 6, 0.1), xunFlyCoef: R(0.5, 0.1, 3, 0.05), xunFlyPierce: R(3, 1, 20, 1), // a blade thrown at an enemy outside the circle
-    xunFlyRange: R(16, 4, 24, 0.5), xunFlySpeed: R(16, 5, 40, 1), // m, m/s (provisional)
+    xunFlySpeed: R(16, 5, 40, 1), // m/s (provisional)
     xunMoreN: R(1, 1, 6, 1), xunMoreRadius: R(0.25, 0, 1, 0.05), // 旋陣
     xunGustTime: R(2, 0.5, 8, 0.5), xunGustCoef: R(0.4, 0.1, 2, 0.05), // 留風: per second
     xunGustRadius: R(1.5, 0.5, 5, 0.1),     // m (provisional)
     xunDodgeUp: R(1, 1, 3, 1),              // 無形: dodge charges added
     // ---- 坎 流轉 (a ring of water from your feet)
-    kanCd: R(2.4, 0.5, 8, 0.1), kanRadius: R(7, 1, 14, 0.1), kanCoef: R(0.85, 0.1, 3, 0.05),
+    kanCd: R(2.4, 0.5, 8, 0.1), kanRadius: R(5.5, 1, 14, 0.1), kanCoef: R(0.85, 0.1, 3, 0.05),
     kanSlow: R(0.25, 0, 0.9, 0.05), kanSlowAtk: R(0.25, 0, 0.9, 0.05), kanSlowTime: R(2, 0, 5, 0.1), // move, attack speed
     kanSpread: R(0.5, 0.1, 2, 0.05),        // s the ring takes to its edge (provisional)
     kanDeepSlow: R(0.4, 0, 0.9, 0.05),      // 深淵: move only
-    kanBigRadius: R(9.8, 1, 18, 0.1),         // 漫潮
+    kanBigRadius: R(7.7, 1, 18, 0.1),         // 漫潮
     kanEchoDelay: R(0.6, 0.1, 2, 0.05), kanEchoMult: R(0.5, 0.1, 1, 0.05), // 疊浪
     // ---- 艮 不動 (a ridge of rock that stops arrows)
     genCd: R(3, 0.5, 8, 0.1), genCoef: R(1.2, 0.1, 4, 0.05), genLen: R(4, 1, 8, 0.1), genWide: R(0.5, 0.2, 2, 0.05), genTime: R(2, 0.5, 8, 0.1),
@@ -165,7 +165,7 @@
     zhenCritCoef: R(0.65, 0.05, 3, 0.05), zhenCritEvery: R(0.8, 0.1, 5, 0.1), // 雷鳴
     zhenDodgeCoef: R(0.9, 0.05, 3, 0.05),   // 驚動
     // ---- 離 燎原 (a fireball that bursts on what it meets, and burns)
-    liCd: R(1.8, 0.3, 5, 0.1), liCoef: R(0.8, 0.1, 4, 0.05), liRadius: R(2.4, 0.5, 6, 0.1), liRange: R(16, 4, 24, 0.5),
+    liCd: R(1.8, 0.3, 5, 0.1), liCoef: R(0.8, 0.1, 4, 0.05), liRadius: R(2.4, 0.5, 6, 0.1),
     burnCoef: R(0.2, 0, 2, 0.05), burnTime: R(4, 0.5, 10, 0.5), // per second, s
     liSpeed: R(14, 4, 30, 1), liHitR: R(0.3, 0.1, 1, 0.05), // m/s, m (provisional)
     liRadiusUp: R(3.6, 0.5, 8, 0.1),          // 普照
@@ -204,14 +204,14 @@
     crumbleTo: R(18, 10, 33, 1),            // m: 夬's walkable radius at the stage's end
 
     // ---- The six lines' brightness (GDD ch.07): what you did / its target; the brightest line flips.
-    // (provisional) set from 96 simulated stages in three habits of play; set them again from 10 or more real ones.
-    yao1Target: R(0.88, 0.1, 1, 0.01),       // share of the first 30 s's enemies felled within those 30 s
-    yao2Target: R(0.59, 0.1, 1, 0.01),       // share of the dropped xp you picked up yourself
-    yao3Target: R(0.15, 0.02, 1, 0.01),      // share of the fallen that fell close to you
+    // (provisional) set from 256 simulated stages in four habits of play; set them again from 10 or more real ones.
+    yao1Target: R(0.8, 0.1, 1, 0.01),       // share of the first 30 s's enemies felled within those 30 s
+    yao2Target: R(0.76, 0.1, 1, 0.01),       // share of the dropped xp you picked up yourself
+    yao3Target: R(0.3, 0.02, 1, 0.01),      // share of the fallen that fell close to you
     yao3Near: R(6, 1, 12, 0.5),             // m: how close that is; skills reach 16 m now, so few ever come within the GDD's 2.5
-    yao4Target: R(12, 1, 40, 1),             // successful dodges
-    yao5Target: R(22, 1, 60, 1),            // volleys that hit
-    yao6Target: R(34, 5, 180, 1),           // s to fell the guardian
+    yao4Target: R(18, 1, 40, 1),             // successful dodges
+    yao5Target: R(20, 1, 60, 1),            // volleys that hit
+    yao6Target: R(37, 5, 180, 1),           // s to fell the guardian
     yao6Least: R(15, 1, 60, 1),             // s: a faster kill counts as this
   };
 })();
