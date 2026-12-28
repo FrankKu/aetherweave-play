@@ -134,15 +134,15 @@ function drawHud() {
     panel(x, y0, sw, sw, 0.55);
     if (!s) { ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2; roundRect(x + 6, y0 + 6, sw - 12, sw - 12, 8); ctx.stroke(); continue; }
     const T = TRIGRAMS[s.key];
-    drawTrigram(x + sw / 2, y0 + sw * 0.36, sw * 0.5, s.key);
-    text(`${T.ch} ${s.lv}`, x + sw / 2, y0 + sw * 0.8, 16 * U, PAPER);
+    if (s.fused) { drawHexagram(x + sw / 2, y0 + sw * 0.37, sw * 0.46, state.fused.bits, T.color); text(state.fused.name, x + sw / 2, y0 + sw * 0.82, 15 * U, '#ffd860'); }
+    else { drawTrigram(x + sw / 2, y0 + sw * 0.36, sw * 0.5, s.key); text(`${T.ch} ${s.lv}`, x + sw / 2, y0 + sw * 0.8, 16 * U, PAPER); }
     if (s.cdMax) { // the cooldown sweeps closed
       const k = clamp(s.cd / s.cdMax, 0, 1);
       if (k > 0) { ctx.fillStyle = 'rgba(10,8,20,0.5)'; ctx.beginPath(); ctx.moveTo(x + sw / 2, y0 + sw / 2); ctx.arc(x + sw / 2, y0 + sw / 2, sw * 0.46, -Math.PI / 2, -Math.PI / 2 + k * TAU); ctx.closePath(); ctx.fill(); }
     }
     const vk = s.volleyAt === undefined ? 0 : clamp(1 - (state.t - s.volleyAt) / 0.4, 0, 1); // lit when a volley cast it
     if (vk > 0) { ctx.fillStyle = `rgba(255,224,138,${0.5 * vk})`; roundRect(x, y0, sw, sw, 10); ctx.fill(); }
-    ctx.strokeStyle = vk > 0 ? '#ffe08a' : T.color; ctx.lineWidth = 2 + 3 * vk; roundRect(x + 1, y0 + 1, sw - 2, sw - 2, 10); ctx.stroke();
+    ctx.strokeStyle = vk > 0 || s.fused ? '#ffe08a' : T.color; ctx.lineWidth = (s.fused ? 3 : 2) + 3 * vk; roundRect(x + 1, y0 + 1, sw - 2, sw - 2, 10); ctx.stroke();
   }
   { // Experience: a wide bar over the skill slots, with the level and the numbers. It glows as you gain.
     const w = Math.max(n * sw + (n - 1) * gap, 420 * U), x = W / 2 - w / 2, h = 13 * U, y = y0 - h - 12 * U, glow = clamp(1 - (state.t - (state.xpAt ?? -9)) / 0.35, 0, 1);
@@ -282,6 +282,7 @@ function cardText(c) {
     const b = BRANCHES[c.key].find(b => b.id === c.id), lv = skill(c.key).lv;
     return { tag: '強化', what: fillText(b.what, lvArea({ lv })), when: fillText(b.when), limit: fillText(b.limit), name: `${T.ch} · ${b.name}`, sub: `${T.skill}　Lv ${lv} → ${lv + 1}` };
   }
+  if (c.type === 'fuse') { const F = fusionOf(state.art.key, c.key); return { tag: '融合', what: fillText(F.what), when: `${T.ch}・${T.skill}每次命中；道器照常觸發齊發`, limit: `${fillText(F.limit)}；每局只能融合一次`, name: `本命卦 ${hexName(F.bits)}`, sub: `${ARTIFACTS[state.art.key].name} ＋ ${T.ch}・${T.skill}` }; }
   return { tag: '回復', what: '回復 30 點生命', when: '立即', limit: '不超過上限', name: '養息', sub: '' };
 }
 function drawCard(x, y, w, h, c, sel, U) {
@@ -289,7 +290,8 @@ function drawCard(x, y, w, h, c, sel, U) {
   ctx.fillStyle = 'rgba(28,22,44,0.94)'; roundRect(x, y, w, h, 14); ctx.fill();
   ctx.strokeStyle = sel ? '#fff2c0' : T.color; ctx.lineWidth = sel ? 5 : 2; roundRect(x, y, w, h, 14); ctx.stroke();
   ctx.fillStyle = T.hex; roundRect(x + 8, y + 8, w - 16, 64 * U, 10); ctx.fill();
-  if (c.key) drawTrigram(x + 52 * U, y + 8 + 32 * U, 46 * U, c.key, inkOn(T.hex));
+  if (c.type === 'fuse') { drawHexagram(x + 46 * U, y + 8 + 32 * U, 46 * U, fusionOf(state.art.key, c.key).bits, inkOn(T.hex)); ctx.strokeStyle = '#ffd860'; ctx.lineWidth = 3 + 2 * Math.sin(uiT * 5); roundRect(x - 5, y - 5, w + 10, h + 10, 17); ctx.stroke(); }
+  else if (c.key) drawTrigram(x + 52 * U, y + 8 + 32 * U, 46 * U, c.key, inkOn(T.hex));
   const t = cardText(c);
   ctx.font = `${20 * U}px ${FONT}`; const tagW = ctx.measureText(t.tag).width + 24 * U; // on its own dark plate: some tiles are light
   ctx.fillStyle = 'rgba(28,22,44,0.8)'; roundRect(x + w - 18 - tagW, y + 8 + 14 * U, tagW, 36 * U, 8); ctx.fill();
@@ -512,7 +514,7 @@ function drawJourney(title, sub, won) {
   }
   if (!won && state.stage) { text(`倒在 ${hexName(state.hex)} · ${state.world.name}，本關不翻爻`, 200, y + 10, 18, '#ffb0a0', 'left'); y += 40; }
   const held = state.skills.map(s => `${TRIGRAMS[s.key].ch}${TRIGRAMS[s.key].skill} Lv${s.lv}`).join('、');
-  text(`道器：${ARTIFACTS[state.art.key].name}（${tune.volley === 'on' ? `齊發 ${state.volleyN} 次` : '齊發關閉'}）　卦技：${held}`, 120, H - 110, 18, '#e8e2f2', 'left');
+  text(`道器：${ARTIFACTS[state.art.key].name}（${tune.volley === 'on' ? `齊發 ${state.volleyN} 次` : '齊發關閉'}）　${state.fused ? `本命卦：${state.fused.name}　` : ''}卦技：${held}`, 120, H - 110, 18, '#e8e2f2', 'left');
   text(`擊倒 ${state.kills}　最高連殺 ${state.comboBest}　等級 ${state.level}　時間 ${fmtTime(state.totalTime)}　種子 ${seedUsed}`, 120, H - 80, 18, '#c8c0d8', 'left');
   const blink = 0.65 + 0.35 * Math.sin(uiT * 4); ctx.globalAlpha = blink;
   text(touchMode ? '點一下：再開一局' : 'Enter／R：再開一局', W / 2, H - 34, 24, GOLD); ctx.globalAlpha = 1;

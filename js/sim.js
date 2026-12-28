@@ -24,6 +24,7 @@ function newRun(firstKey, artKey) {
   state.kills = 0; state.totalTime = 0; state.combo = 0; state.comboAt = -9; state.comboBest = 0;
   state.dmgBy = {}; state.killBy = {}; state.killKind = {}; state.hurtBy = {}; // for the run's record
   state.pillAt = 0; state.boostAt = 0; state.boostN = 0;
+  state.fused = null; // the run's own hexagram, once made
   state.shake = 0; state.stop = 0; state.stopAt = -9; state.chestReady = 0; state.chestsOpened = 0;
   state.boosts = { speed: 0, magnet: 0, haste: 0 }; state.castWait = 0;
   state.art = { key: artKey, t: 0, wait: 0, held: false, x: 0, z: 0 }; state.volleyN = 0; state.volleySeen = false;
@@ -180,7 +181,7 @@ function spawnEnemy(kind, a, rOff = 0) {
   if (state.law === 'wind' && kind === 'chaser') spd *= 1.15;
   const e = { id: nextId++, kind, x, z, r: base.r, hp, maxHp: hp, spd, dmg: base.dmg, xp: base.xp,
     yaw: a + Math.PI, mode: 'move', st: kind === 'archer' ? 1 + rng() * 2 : 0.5 + rng(), touch: 0, flash: 0,
-    burn: 0, burnDps: 0, burnNext: 0, slow: 0, slowF: 0, slowA: 0, xunCd: 0, pack: 1, held: false, pool: null, yank: 0,
+    burn: 0, burnDps: 0, burnNext: 0, slow: 0, slowF: 0, slowA: 0, xunCd: 0, pack: 1, held: false, pushT: 0, pushX: 0, pushZ: 0, pushAt: -9, pool: null, yank: 0,
     crowd: false, dirX: 0, dirZ: 0, left: 0, credit: false, hitP: false, hz: null, combo: 0,
     atk: 0, waves: 0, waveT: 0, phase: rng() * TAU, dead: false };
   e.counts = state.phase === 'horde'; // not the guardian nor what he calls: those never end
@@ -318,13 +319,14 @@ function updateEnemy(e, dt) {
   }
   e.pack = e.held ? tune.duiPack : Math.min(1, e.pack + dt); // let go, they take their room back little by little
   if (yanked) mx = mz = 0;
+  if (e.pushT > 0) { e.pushT -= dt; e.x += e.pushX * dt; e.z += e.pushZ * dt; mx = mz = 0; }
   if (mx || mz) [mx, mz] = steerRound(e, mx, mz);
   if (e.mode !== 'charge') { e.x += mx * spd * dt; e.z += mz * spd * dt; if (mx || mz) e.yaw = Math.atan2(mx, mz); }
   if (e.mode !== 'charge') pushOffRidge(e);
   clampToField(e, 0.3);
   if (e.hz && (e.mode === 'wind' || e.mode === 'aim')) { e.hz.x = e.x; e.hz.z = e.z; } // drawn into a pool, its warning comes along
   // Contact. Dashing through a body does no harm, and is no successful dodge.
-  if (e.mode !== 'charge' && !yanked && e.touch <= 0 && dist2(e.x, e.z, p.x, p.z) < (e.r + 0.42) ** 2) {
+  if (e.mode !== 'charge' && !yanked && e.pushT <= 0 && e.touch <= 0 && dist2(e.x, e.z, p.x, p.z) < (e.r + 0.42) ** 2) {
     if (hurt(e.dmg, e.kind)) e.touch = 0.7;
   }
 }
@@ -423,6 +425,7 @@ function damage(e, amt, o) {
   if (direct) {
     const pool = state.pools.find(b => inPool(b, e));
     if (pool) state.queue.push(() => share(pool, e, a, o.src));
+    if (!e.dead && state.fused && state.fused.key === o.src) fusedHit(e, o.from);
     if (crit && br('zhen_crit')) state.queue.push(() => critBolt(e, o.src));
   }
   if (!e.dead && o.src !== 'li' && br('li_ignite') && (direct || o.bolt)) { applyBurn(e); link('fire', '其他卦技點燃了敵人'); }
@@ -452,6 +455,30 @@ function dodgeBolt() { // 驚動
   const p = state.player, to = nearest(p.x, p.z, reach(skill('zhen'))); if (!to) return;
   bolt(to.x, to.z, 0.6); damage(to, pct(tune.zhenDodgeCoef), { src: 'zhen', proc: true, bolt: true });
   link('dodge', '閃過攻擊，落雷擊中敵人');
+}
+// ---- The fused skill's added effect, on its direct hits only ---------------------------------
+function fuse(key) {
+  const F = fusionOf(state.art.key, key), s = skill(key); if (!F || !s || state.fused) return;
+  s.fused = true; state.fused = { key, art: F.art, bits: F.bits, name: hexName(F.bits), at: state.totalTime };
+  hold(0.25); shake(0.6); toast(`本命卦：${state.fused.name}`, 'link', 3.6); sfx('fuse');
+  if (tune.burst === 'on' && tune.volley === 'on') state.bursts++; // it announces itself: one free volley
+  events.push({ type: 'fuse', key, art: F.art, name: state.fused.name });
+}
+function fusedHit(e, from) {
+  if (state.fused.art === 'mirror') applySlow(e, tune.fuseSlow, 0, tune.fuseSlowTime);
+  else if (state.fused.key !== 'dui') pushAway(e, from || state.player, tune.fusePush); // the lake pushes as it closes, not as it draws in
+}
+function pushAway(e, from, dist) { // never one winding up or charging: its warning must not leap
+  if (passesRidge(e) || e.mode === 'charge' || WINDING.includes(e.mode) || state.totalTime - e.pushAt < tune.fusePushEvery) return;
+  let dx = from.vx ?? e.x - from.x, dz = from.vz ?? e.z - from.z; const l = Math.hypot(dx, dz) || 1;
+  e.pushAt = state.totalTime; e.pushT = PUSH_TIME; e.pushX = dx / l * dist / PUSH_TIME; e.pushZ = dz / l * dist / PUSH_TIME;
+}
+const PUSH_TIME = 0.15;
+function closeLake(b) { // 山澤損: what the lake held is blown apart
+  if (!state.fused || state.fused.key !== 'dui' || state.fused.art !== 'seal') return;
+  const hits = []; near(b.x, b.z, b.r, e => hits.push(e));
+  for (const e of hits) { damage(e, pct(tune.fuseBurst, skill('dui')), { src: 'dui', proc: true }); if (!e.dead) { e.held = false; e.pushAt = -9; pushAway(e, b, tune.fuseThrow); } }
+  state.fx.push({ type: 'blast', x: b.x, z: b.z, r: b.r, t: 0, dur: 0.4, c: 'dui' }); sfx('blast'); if (hits.length >= 5) shake(0.2);
 }
 function applySlow(e, move, atk, time) {
   if (e.kind === 'boss') return;
@@ -530,7 +557,8 @@ function kill(e, o) {
 // A little chance, and never a long wait: each kind of drop has a longest time without one.
 function dropLoot(e) {
   const now = state.totalTime, elite = e.kind === 'elite', p = state.player;
-  if (rng() < tune.pillChance || now - state.pillAt >= (p.hp < p.maxHp * tune.pillLow ? tune.pillLowEvery : tune.pillEvery)) { state.pillAt = now; state.pills.push({ x: e.x + 0.3, z: e.z }); }
+  // one lies on the ground at most: a store of them would undo every wound at once
+  if (state.pills.length) { /* wait till it is taken */ } else if (rng() < tune.pillChance || now - state.pillAt >= (p.hp < p.maxHp * tune.pillLow ? tune.pillLowEvery : tune.pillEvery)) { state.pillAt = now; state.pills.push({ x: e.x + 0.3, z: e.z }); }
   if (elite || rng() < tune.boostChance || now - state.boostAt >= (state.boostN ? tune.boostEvery : tune.boostFirst)) { state.boostAt = now; state.boostN++; dropBoost(e); }
   if (elite) state.chests.push({ x: e.x, z: e.z });
 }
@@ -627,7 +655,7 @@ function sweepXun(s) { // 巽: the blades sweep out once over all they can reach
 }
 
 // ---- Skills -------------------------------------------------------------------------------
-const lvMul = s => 1 + tune.lvDmg * Math.floor(s.lv / 2); // levels 2, 4, 6 and 8 raise a skill's own damage
+const lvMul = s => (1 + tune.lvDmg * Math.floor(s.lv / 2)) * (s.fused ? tune.fuseDmg : 1); // levels 2, 4, 6 and 8 raise a skill's own damage
 const lvArea = s => 1 + tune.lvArea * Math.floor(s.lv / 2); // and its reach: a radius, 艮's length, 乾's width
 const reach = s => tune.detectRange * lvArea(s); // how far it finds a target, and flies: it grows with the skill
 const worldDmg = () => state.law === 'cloud' ? tune.cloudDmgMult : 1;
@@ -783,7 +811,7 @@ function updateEffects(dt) {
     near(s.x, s.z, (s.src === 'xun' ? tune.xunHitR : tune.qianHitR) * s.wide, e => {
       if (s.hit.length >= s.pierce || s.hit.includes(e.id)) return;
       s.hit.push(e.id);
-      damage(e, s.dmg, { src: s.src || 'qian', crit: s.crit, volley: s.volley });
+      damage(e, s.dmg, { src: s.src || 'qian', crit: s.crit, volley: s.volley, from: s });
     });
     if (s.hit.length >= s.pierce) s.life = 0;
   }
@@ -796,7 +824,7 @@ function updateEffects(dt) {
     b.done = true;
     const r = b.r;
     state.fx.push({ type: 'blast', x: b.x, z: b.z, r, t: 0, dur: 0.35, c: 'li' });
-    near(b.x, b.z, r, e => { damage(e, b.dmg, { src: 'li', volley: b.volley }); if (!e.dead) applyBurn(e); });
+    near(b.x, b.z, r, e => { damage(e, b.dmg, { src: 'li', volley: b.volley, from: { x: b.x, z: b.z } }); if (!e.dead) applyBurn(e); });
     sfx('blast');
   }
   state.balls = state.balls.filter(b => !b.done);
@@ -857,7 +885,7 @@ function updateEffects(dt) {
     const d = Math.hypot(p.x - q.x, p.z - q.z);
     if (p.hp >= p.maxHp || (d >= mag && !q.fly)) { q.fly = 0; continue; }
     q.fly = 1; const s = Math.min(d, tune.magnetSpeed * dt); q.x += (p.x - q.x) / (d || 1) * s; q.z += (p.z - q.z) / (d || 1) * s;
-    if (d < tune.pickupRadius) { q.taken = true; heal(p.maxHp * tune.pillHeal); toast(p.hp >= p.maxHp ? '回復丹：生命補滿' : '回復丹：回復生命', 'good'); sfx('pill'); events.push({ type: 'pill' }); }
+    if (d < tune.pickupRadius) { q.taken = true; state.pillAt = state.totalTime; heal(p.maxHp * tune.pillHeal); toast(p.hp >= p.maxHp ? '回復丹：生命補滿' : '回復丹：回復生命', 'good'); sfx('pill'); events.push({ type: 'pill' }); }
   }
   state.pills = state.pills.filter(q => !q.taken);
   for (const q of state.drops) {
@@ -889,10 +917,10 @@ function updateDots(dt) {
   }
   const field = (b, dmg, src) => {
     b.t += dt; b.next -= dt;
-    if (b.next <= EPS) { b.next += tune.dotTick; near(b.x, b.z, b.r, e => damage(e, dmg, { src, dot: true })); }
+    if (b.next <= EPS) { b.next += tune.dotTick; near(b.x, b.z, b.r, e => { damage(e, dmg, { src, dot: true }); if (src === 'dui' && !e.dead && state.fused && state.fused.key === 'dui' && state.fused.art === 'mirror') applySlow(e, tune.fuseSlow, 0, tune.fuseSlowTime); }); }
     return b.t < b.dur - EPS;
   };
-  state.pools = state.pools.filter(b => field(b, b.dmg * tune.dotTick, 'dui'));
+  state.pools = state.pools.filter(b => { const on = field(b, b.dmg * tune.dotTick, 'dui'); if (!on) closeLake(b); return on; });
   state.gusts = state.gusts.filter(b => field(b, pct(tune.xunGustCoef) * tune.dotTick, 'xun'));
 }
 function gainXp(v) {
