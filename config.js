@@ -43,7 +43,7 @@
     xpQuad: R(0.6, 0, 3, 0.05),
     firstXp: R(2, 1, 5, 1),                 // xp a gem gives in the first 30 s (首批經驗集中)
     pillChance: R(0.012, 0, 0.1, 0.002),    // chance a kill drops a healing pill
-    pillHeal: R(15, 0, 50, 1),
+    pillHeal: R(1, 0.1, 1, 0.05),           // share of max HP; it flies to you like a gem, and only once you are hurt
     clearHeal: R(0.4, 0, 1, 0.05),          // share of max HP restored between stages
 
     // ---- The stage clock (brief Challenge)
@@ -88,20 +88,22 @@
     baseDmg: R(100, 10, 400, 5),            // B: every ...Coef below multiplies it
     baseCrit: R(0.05, 0, 0.5, 0.01),        // chance on every direct hit
     critMult: R(1.5, 1, 4, 0.1),
-    detectRange: R(10, 4, 20, 0.5),         // m: how far a skill looks for a target
+    detectRange: R(16, 4, 24, 0.5),         // m: how far a skill looks for a target. The screen shows 16 to each side, 13 up, 8.5 down
     dotTick: R(1, 0.2, 2, 0.1),             // s between two ticks of damage over time
-    lvDmg: R(0.2, 0, 1, 0.01),              // added to a skill's own damage at levels 2, 4, 6 and 8
+    lvDmg: R(0.4, 0, 1, 0.01),              // added to a skill's own damage at levels 2, 4, 6 and 8
+    lvArea: R(0.12, 0, 0.5, 0.01),          // added to its radius, length or width at the same levels
     maxLevel: R(8, 2, 10, 1),               // levels 3, 5 and 7 each take one branch instead
     maxSlots: R(4, 1, 8, 1),
 
     // ---- Artifacts and the volley (GDD ch.05): do the artifact's action and every skill casts once
     volley: { value: 'on', options: ['on', 'off'] }, // off: no volley at all, to compare; ?volley=off in the address overrides it
     volleyWait: R(5, 0, 20, 0.5),           // s after a volley before the next; what you do meanwhile does not count
-    sealStand: R(1.5, 0.3, 5, 0.1),         // s 銅印 asks you to stand still
+    sealStand: R(1.5, 0.3, 5, 0.1),         // s 銅印 asks you to hold your ground
+    sealRadius: R(3.5, 0, 8, 0.25),         // m: moving, or one dodge from the middle, still counts; leave it and it starts again round you
     volleyXunCoef: R(0.5, 0.1, 3, 0.05),    // 巽 in a volley: one sweep over its whole circle
 
     // ---- 乾 天行 (sword light through a line of enemies)
-    qianCd: R(1.2, 0.2, 4, 0.05), qianCoef: R(1, 0.1, 4, 0.05), qianPierce: R(5, 1, 20, 1), qianRange: R(10, 4, 20, 0.5),
+    qianCd: R(1.2, 0.2, 4, 0.05), qianCoef: R(1, 0.1, 4, 0.05), qianPierce: R(5, 1, 20, 1), qianRange: R(16, 4, 24, 0.5),
     qianSureEvery: R(4, 2, 10, 1),          // every n-th cast is a sure critical
     qianSpeed: R(18, 5, 40, 1), qianHitR: R(0.35, 0.1, 1, 0.05), // m/s, m (provisional)
     qianPierceUp: R(9, 1, 20, 1),           // 貫日
@@ -145,7 +147,7 @@
     zhenCritCoef: R(0.65, 0.05, 3, 0.05), zhenCritEvery: R(0.8, 0.1, 5, 0.1), // 雷鳴
     zhenDodgeCoef: R(0.9, 0.05, 3, 0.05),   // 驚動
     // ---- 離 燎原 (a fireball that bursts on what it meets, and burns)
-    liCd: R(1.8, 0.3, 5, 0.1), liCoef: R(0.8, 0.1, 4, 0.05), liRadius: R(2, 0.5, 5, 0.1), liRange: R(10, 4, 20, 0.5),
+    liCd: R(1.8, 0.3, 5, 0.1), liCoef: R(0.8, 0.1, 4, 0.05), liRadius: R(2, 0.5, 5, 0.1), liRange: R(16, 4, 24, 0.5),
     burnCoef: R(0.2, 0, 2, 0.05), burnTime: R(4, 0.5, 10, 0.5), // per second, s
     liSpeed: R(14, 4, 30, 1), liHitR: R(0.3, 0.1, 1, 0.05), // m/s, m (provisional)
     liRadiusUp: R(3, 0.5, 6, 0.1),          // 普照
@@ -153,7 +155,10 @@
     // ---- 兌 匯澤 (a pool that draws enemies in and shares their wounds)
     duiCd: R(3, 0.3, 8, 0.1), duiRadius: R(3, 1, 8, 0.1), duiTime: R(2, 1, 8, 0.5), duiCoef: R(0.65, 0.1, 3, 0.05), duiTickCoef: R(0.25, 0, 2, 0.05),
     duiShare: R(0.15, 0, 1, 0.01),
-    duiPull: R(1.2, 0, 5, 0.1),             // m/s (provisional)
+    duiYank: R(0.15, 0.05, 1, 0.05),           // s: an ordinary enemy inside the circle is snatched to its middle in this time
+    duiPack: R(0.45, 0.2, 1, 0.05),         // share of their own room they keep while held in it, so a crowd fits
+    duiKeep: R(3.5, 0, 8, 0.5),             // m: its middle is never nearer to you than this
+    duiPull: R(8, 0, 15, 0.5),              // m/s (provisional): how hard it holds them there after that
     duiRadiusUp: R(4, 1, 10, 0.1),          // 匯流
     duiShareUp: R(0.25, 0, 1, 0.01),        // 共鳴
     duiTimeUp: R(1, 0.5, 5, 0.5),           // 留澤

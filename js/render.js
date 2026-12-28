@@ -568,9 +568,11 @@ function drawPortraits(boxes, t) {
 
 function buildEffects() {
   const G = R3.geos, add = (c, o = 1) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending });
+  // The trigrams' own shapes are mixed over the ground, not added to it: added, they all wash out to white.
+  const mix = o => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: o, depthWrite: false });
   const E = R3.fx = {};
   E.sword = new InstPool(G.octa, new THREE.MeshBasicMaterial({ color: 0xffffff }), 120, 3);
-  E.blade = new InstPool(G.blade, add(0xffffff, 0.9), 16, 3);
+  E.blade = new InstPool(G.blade, mix(0.9), 16, 3);
   E.ball = new InstPool(G.sphere, new THREE.MeshBasicMaterial({ color: 0xffffff }), 40, 3);
   E.gem = new InstPool(G.octa, new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x303020 }), 500, 2);
   E.pill = new InstPool(G.capsule, new THREE.MeshLambertMaterial({ color: 0xffffff }), 20, 2);
@@ -581,10 +583,10 @@ function buildEffects() {
   E.arrow = new InstPool(G.octa, new THREE.MeshBasicMaterial({ color: 0xffffff }), 120, 21);
   // Enemy arrows: dark core, warning-red rim (art bible 4).
   E.arrowRim = new InstPool(G.octa, new THREE.MeshBasicMaterial({ color: 0xd8112b, side: THREE.BackSide }), 120, 20);
-  E.ripple = new InstPool(new THREE.RingGeometry(0.8, 1, 24).rotateX(-Math.PI / 2), add(0xffffff, 0.8), 200, 2); // under whoever 坎 slowed
+  E.ripple = new InstPool(new THREE.RingGeometry(0.8, 1, 24).rotateX(-Math.PI / 2), mix(0.8), 200, 2); // under whoever 坎 slowed
   E.puff = new InstPool(G.sphere, new THREE.MeshLambertMaterial({ color: 0xffffff }), 300, 2); // what a fallen enemy bursts into
   // Friendly fields fade as effects pile up; enemy warnings never do.
-  E.friendly = new MeshPool(add(0xffffff, 0.5), 2);
+  E.friendly = new MeshPool(mix(0.5), 2);
   E.zone = new MeshPool(new THREE.MeshBasicMaterial({ color: 0xffffff, map: makeTex(256, paintZone), transparent: true, opacity: 0.4, depthWrite: false }), 1);
   // Enemy warnings: solid outline + countdown that closes in. Drawn over everything.
   const warn = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, depthTest: false, fog: false });

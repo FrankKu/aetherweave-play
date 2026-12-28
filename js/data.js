@@ -6,40 +6,43 @@
 'use strict';
 
 // Trigram lines are listed bottom to top: 1 = yang (solid), 0 = yin (broken).
-// {key} in a text is that config.js value, {%key} the same as a percentage: fillText() in hud.js.
+// hex: the trigram's colour (art bible, 八卦代表色), for its tile and its effects. color: the same hue,
+// light enough for words and lines on a dark panel. Keep any two of either set well apart.
+// {key} in a text is that config.js value, {%key} the same as a percentage, {*key} grown by the
+// skill's level: fillText() in hud.js.
 const TRIGRAMS = {
-  qian: { key: 'qian', ch: '乾', img: '天', bits: [1, 1, 1], color: '#f4e7b0', deep: '#b8902a', skill: '天行',
+  qian: { key: 'qian', ch: '乾', img: '天', bits: [1, 1, 1], color: '#fff2cc', hex: '#fff2cc', skill: '天行',
     what: '向最近的敵人射出劍氣，直線穿過最多 {qianPierce} 名敵人',
     when: '每 {qianCd} 秒一次；每第 {qianSureEvery} 次必定暴擊，前一次射完劍尖會亮起',
     limit: '{qianRange} 公尺內沒有敵人時不射' },
-  xun: { key: 'xun', ch: '巽', img: '風', bits: [0, 1, 1], color: '#6fd6a8', deep: '#1f8a62', skill: '御風',
+  xun: { key: 'xun', ch: '巽', img: '風', bits: [0, 1, 1], color: '#27c9a5', hex: '#1fbf9c', skill: '御風',
     what: '{xunBlades} 枚風刃繞著你旋轉，切過的敵人受傷',
     when: '常駐；持續移動 {xunFastAfter} 秒後轉得更快',
     limit: '同一敵人每 {xunHitCd} 秒最多受擊一次；停步 {xunSlowAfter} 秒就復原' },
-  kan: { key: 'kan', ch: '坎', img: '水', bits: [0, 1, 0], color: '#6f86e8', deep: '#2b3c9e', skill: '流轉',
+  kan: { key: 'kan', ch: '坎', img: '水', bits: [0, 1, 0], color: '#4c8dff', hex: '#1f5fd6', skill: '流轉',
     what: '從腳下推開一圈水波，命中的敵人移動與出招都慢 {%kanSlow}，持續 {kanSlowTime} 秒',
     when: '每 {kanCd} 秒一次，{kanRadius} 公尺內有敵人時施放',
     limit: '菁英只慢一半，守衛不受影響' },
-  gen: { key: 'gen', ch: '艮', img: '山', bits: [0, 0, 1], color: '#b9a48a', deep: '#6d5a44', skill: '不動',
+  gen: { key: 'gen', ch: '艮', img: '山', bits: [0, 0, 1], color: '#9a9086', hex: '#7e7468', skill: '不動',
     what: '在最近的敵人腳下升起岩脊，擋住敵人的箭，也讓小怪繞路',
     when: '每 {genCd} 秒一次，岩脊持續 {genTime} 秒',
     limit: '菁英與守衛能穿過；擋不住地面危險區' },
-  kun: { key: 'kun', ch: '坤', img: '地', bits: [0, 0, 0], color: '#e0c060', deep: '#9a7a1e', skill: '厚載',
+  kun: { key: 'kun', ch: '坤', img: '地', bits: [0, 0, 0], color: '#e09c22', hex: '#d6931f', skill: '厚載',
     what: '震動身邊 {kunRadius} 公尺的地面；每命中 {kunHealHits} 次，回復最大生命的 {%kunHeal}',
     when: '每 {kunCd} 秒一次，範圍內有敵人時施放',
     limit: '每次施放最多計 {kunHealCap} 次命中' },
-  zhen: { key: 'zhen', ch: '震', img: '雷', bits: [1, 0, 0], color: '#b07cf0', deep: '#6a33b8', skill: '驚雷',
+  zhen: { key: 'zhen', ch: '震', img: '雷', bits: [1, 0, 0], color: '#c45cff', hex: '#a02fdb', skill: '驚雷',
     what: '在蓄力的敵人腳下落雷，再跳向最多 {zhenJumps} 名鄰近的敵人',
     when: '每 {zhenCd} 秒一次；沒有敵人蓄力時打最近的',
     limit: '雷圈先亮 {zhenWarn} 秒，跑得快的敵人可能躲開' },
-  li: { key: 'li', ch: '離', img: '火', bits: [1, 0, 1], color: '#ff7a52', deep: '#c0331c', skill: '燎原',
+  li: { key: 'li', ch: '離', img: '火', bits: [1, 0, 1], color: '#ff6238', hex: '#f0562b', skill: '燎原',
     what: '朝最近的敵人射出火球，撞到就爆炸，並讓敵人燃燒 {burnTime} 秒',
     when: '每 {liCd} 秒一次，{liRange} 公尺內有敵人時施放',
     limit: '燃燒只會重新計時，不會疊加' },
-  dui: { key: 'dui', ch: '兌', img: '澤', bits: [1, 1, 0], color: '#c9b6ee', deep: '#7a5fb0', skill: '匯澤',
-    what: '在敵人最密處展開水澤，把小怪拉近；澤內敵人受的直接傷害，有 {%duiShare} 會傳給另一名',
+  dui: { key: 'dui', ch: '兌', img: '澤', bits: [1, 1, 0], color: '#cfcbea', hex: '#c9c4e6', skill: '匯澤',
+    what: '在敵人最密處展開水澤，瞬間把小怪吸到中間；澤內敵人受的直接傷害，有 {%duiShare} 會傳給另一名',
     when: '每 {duiCd} 秒一次，水澤持續 {duiTime} 秒',
-    limit: '菁英與守衛拉不動；澤內只有一名敵人時傳不出去' },
+    limit: '菁英、守衛與衝鋒中的敵人吸不動；澤內只有一名敵人時傳不出去' },
 };
 const TRIGRAM_ORDER = ['qian', 'xun', 'kan', 'gen', 'kun', 'zhen', 'li', 'dui'];
 
@@ -49,8 +52,8 @@ const ARTIFACTS = {
     when: '成功閃過一次攻擊：衝鋒、箭、扇形箭雨或震波', tip: '看準預警，在攻擊碰到你的瞬間閃避',
     limit: '空閃和穿過敵人身體都不算；齊發後等 {volleyWait} 秒' },
   seal: { key: 'seal', name: '銅印', color: '#e0a868', deep: '#7a4a22',
-    when: '站定 {sealStand} 秒', tip: '找安全的空檔停下腳步',
-    limit: '移動或閃避會重新計時；齊發後等 {volleyWait} 秒' },
+    when: '在腳下的圈內守住 {sealStand} 秒', tip: '不用停步，在圈內繞著走就算',
+    limit: '圈的半徑 {sealRadius} 公尺，離開就重新計時；齊發後等 {volleyWait} 秒' },
 };
 const ARTIFACT_ORDER = ['mirror', 'seal'];
 
@@ -68,7 +71,7 @@ const BRANCHES = {
     { id: 'xun_dodge', name: '無形', what: '閃避上限增加 {xunDodgeUp} 格', when: '常駐', limit: '一次只恢復一格' },
   ],
   kan: [
-    { id: 'kan_big', name: '漫潮', what: '水波半徑由 {kanRadius} 公尺擴大到 {kanBigRadius} 公尺', when: '流轉每次施放', limit: '傷害不變' },
+    { id: 'kan_big', name: '漫潮', what: '水波半徑由 {*kanRadius} 公尺擴大到 {*kanBigRadius} 公尺', when: '流轉每次施放', limit: '傷害不變' },
     { id: 'kan_deep', name: '深淵', what: '移動緩速由 {%kanSlow} 提高到 {%kanDeepSlow}', when: '水波命中時', limit: '出招速度仍只慢 {%kanSlowAtk}' },
     { id: 'kan_echo', name: '疊浪', what: '再推出一圈水波，傷害為 {%kanEchoMult}', when: '流轉施放 {kanEchoDelay} 秒後', limit: '第二圈不會暴擊，也不會引發其他效果' },
   ],
@@ -88,14 +91,14 @@ const BRANCHES = {
     { id: 'zhen_dodge', name: '驚動', what: '對最近的敵人追加一道落雷，傷害 {%zhenDodgeCoef}', when: '成功閃過攻擊時', limit: '每次閃避最多一道；空閃和穿過敵人身體都不算' },
   ],
   li: [
-    { id: 'li_big', name: '普照', what: '火球爆炸半徑由 {liRadius} 公尺擴大到 {liRadiusUp} 公尺', when: '燎原每次爆炸', limit: '傷害不變' },
+    { id: 'li_big', name: '普照', what: '火球爆炸半徑由 {*liRadius} 公尺擴大到 {*liRadiusUp} 公尺', when: '燎原每次爆炸', limit: '傷害不變' },
     { id: 'li_ignite', name: '附火', what: '其他卦技也能讓敵人燃燒', when: '其他卦技直接命中，或追加落雷擊中時', limit: '持續傷害、分傷與碎石不能點火', others: true },
     { id: 'li_hot', name: '烈焰', what: '燃燒每秒傷害由 {%burnCoef} 提高到 {%burnCoefUp}', when: '敵人燃燒時', limit: '燃燒仍不會疊加' },
   ],
   dui: [
-    { id: 'dui_big', name: '匯流', what: '水澤半徑由 {duiRadius} 公尺擴大到 {duiRadiusUp} 公尺', when: '匯澤每次施放', limit: '持續時間不變' },
+    { id: 'dui_big', name: '匯流', what: '水澤半徑由 {*duiRadius} 公尺擴大到 {*duiRadiusUp} 公尺', when: '匯澤每次施放', limit: '持續時間不變' },
     { id: 'dui_share', name: '共鳴', what: '傳給另一名敵人的傷害，由 {%duiShare} 提高到 {%duiShareUp}', when: '澤內敵人受到直接傷害時', limit: '每次只傳一名，傳出去的傷害不會再傳' },
-    { id: 'dui_long', name: '留澤', what: '水澤延長 {duiTimeUp} 秒，多傷害一次', when: '匯澤每次施放', limit: '拉近敵人的速度不變' },
+    { id: 'dui_long', name: '留澤', what: '水澤延長 {duiTimeUp} 秒，多傷害一次', when: '匯澤每次施放', limit: '吸怪的力道不變' },
   ],
 };
 

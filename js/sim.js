@@ -22,7 +22,7 @@ function newRun(firstKey, artKey) {
   state.skills = [{ key: firstKey, lv: 1, cd: 0.6, br: {} }];
   state.level = 1; state.xp = 0; state.need = xpNeed(1); state.pending = 0;
   state.kills = 0; state.totalTime = 0;
-  state.art = { key: artKey, t: 0, wait: 0, held: false }; state.volleyN = 0; state.volleySeen = false;
+  state.art = { key: artKey, t: 0, wait: 0, held: false, x: 0, z: 0 }; state.volleyN = 0; state.volleySeen = false;
   state.player = { x: 0, z: 5, px: 0, pz: 5, face: Math.PI, hp: tune.playerHp, maxHp: tune.playerHp, shield: 0,
     inv: 0, hurt: 0, dash: 0, dx: 0, dz: 0, charges: tune.dodgeCharges, rech: 0, moveT: 0, stopT: 0, fast: false,
     critBolt: 0, bladeA: 0, dodgeN: 0, dodgeOk: false, moving: false };
@@ -164,7 +164,7 @@ function spawnEnemy(kind, a, rOff = 0) {
   if (state.law === 'wind' && kind === 'chaser') spd *= 1.15;
   const e = { id: nextId++, kind, x, z, r: base.r, hp, maxHp: hp, spd, dmg: base.dmg, xp: base.xp,
     yaw: a + Math.PI, mode: 'move', st: kind === 'archer' ? 1 + rng() * 2 : 0.5 + rng(), touch: 0, flash: 0,
-    burn: 0, burnDps: 0, burnNext: 0, slow: 0, slowF: 0, slowA: 0, xunCd: 0,
+    burn: 0, burnDps: 0, burnNext: 0, slow: 0, slowF: 0, slowA: 0, xunCd: 0, pack: 1, held: false, pool: null, yank: 0,
     crowd: false, dirX: 0, dirZ: 0, left: 0, credit: false, hitP: false, hz: null, combo: 0,
     atk: 0, waves: 0, waveT: 0, phase: rng() * TAU, dead: false };
   state.enemies.push(e);
@@ -287,18 +287,27 @@ function updateEnemy(e, dt) {
   } else if (k === 'boss') updateBoss(e, dt, dx, dz, d);
   // Wind law moves everyone.
   if (state.wind.on > 0 && e.kind !== 'boss') { e.x += Math.sin(state.wind.dir) * tune.windPush * dt; e.z += Math.cos(state.wind.dir) * tune.windPush * dt; }
-  // 兌's pool draws ordinary enemies to its middle.
-  if (e.mode !== 'charge' && !passesRidge(e)) for (const b of state.pools) {
+  // 兌's pool: an ordinary enemy inside the circle, from the start or walking in later, is snatched to
+  // its middle and held there. One winding up or aiming is only drawn, so its warning never leaps onto you.
+  let yanked = false; e.held = false;
+  if (e.mode !== 'charge' && !passesRidge(e)) for (let i = state.pools.length - 1; i >= 0; i--) { // the newest pool has it
+    const b = state.pools[i]; if (!inPool(b, e)) continue;
+    e.held = true;
+    if (e.pool !== b) { e.pool = b; e.yank = tune.duiYank; }
     const l = Math.hypot(b.x - e.x, b.z - e.z);
-    if (l < b.r + e.r && l > 0.3) { e.x += (b.x - e.x) / l * tune.duiPull * dt; e.z += (b.z - e.z) / l * tune.duiPull * dt; }
+    if (e.yank > 0 && !WINDING.includes(e.mode)) { e.yank -= dt; const k = Math.pow(0.15, dt / tune.duiYank); e.x = b.x + (e.x - b.x) * k; e.z = b.z + (e.z - b.z) * k; yanked = true; }
+    else if (l > 0.3) { const s = Math.min(l, tune.duiPull * dt); e.x += (b.x - e.x) / l * s; e.z += (b.z - e.z) / l * s; }
+    break;
   }
+  e.pack = e.held ? tune.duiPack : Math.min(1, e.pack + dt); // let go, they take their room back little by little
+  if (yanked) mx = mz = 0;
   if (mx || mz) [mx, mz] = steerRound(e, mx, mz);
   if (e.mode !== 'charge') { e.x += mx * spd * dt; e.z += mz * spd * dt; if (mx || mz) e.yaw = Math.atan2(mx, mz); }
   if (e.mode !== 'charge') pushOffRidge(e);
   clampToField(e, 0.3);
   if (e.hz && (e.mode === 'wind' || e.mode === 'aim')) { e.hz.x = e.x; e.hz.z = e.z; } // drawn into a pool, its warning comes along
   // Contact. Dashing through a body does no harm, and is no successful dodge.
-  if (e.mode !== 'charge' && e.touch <= 0 && dist2(e.x, e.z, p.x, p.z) < (e.r + 0.42) ** 2) {
+  if (e.mode !== 'charge' && !yanked && e.touch <= 0 && dist2(e.x, e.z, p.x, p.z) < (e.r + 0.42) ** 2) {
     if (hurt(e.dmg, e.kind)) e.touch = 0.7;
   }
 }
@@ -493,8 +502,9 @@ function updateArtifact(dt) {
   const a = state.art, p = state.player;
   if (tune.volley !== 'on') { a.t = 0; a.wait = 0; a.held = false; return; }
   if (a.wait > 0) { a.wait = Math.max(0, Math.min(a.wait, tune.volleyWait) - dt); if (a.wait < EPS) a.wait = 0; a.t = 0; return; }
-  if (a.key === 'seal') {
-    a.t = p.moving || p.dash > 0 ? 0 : a.t + dt;
+  if (a.key === 'seal') { // hold your ground: a circle round where you were; leave it and it starts again round you
+    if (a.t > 0 && dist2(p.x, p.z, a.x, a.z) <= tune.sealRadius * tune.sealRadius + EPS) a.t += dt;
+    else { a.x = p.x; a.z = p.z; a.t = dt; }
     if (a.t >= tune.sealStand - EPS) armVolley();
   }
   if (a.held && p.dash <= 0) fireVolley();
@@ -513,7 +523,7 @@ function fireVolley() { // a normal cast of each skill, its own cooldown left al
   return true;
 }
 function sweepXun(s) { // 巽: the blades sweep out once over all they can reach, whatever the gap between touches
-  const p = state.player, r = bladeRadius() + tune.xunHitR, hits = []; near(p.x, p.z, r, e => hits.push(e));
+  const p = state.player, r = bladeRadius() + tune.xunHitR * lvArea(s), hits = []; near(p.x, p.z, r, e => hits.push(e));
   if (!hits.length) return false;
   for (const e of hits) damage(e, pct(tune.volleyXunCoef, s), { src: 'xun' });
   state.fx.push({ type: 'sweep', x: p.x, z: p.z, r, t: 0, dur: 0.3 });
@@ -522,6 +532,7 @@ function sweepXun(s) { // 巽: the blades sweep out once over all they can reach
 
 // ---- Skills -------------------------------------------------------------------------------
 const lvMul = s => 1 + tune.lvDmg * Math.floor(s.lv / 2); // levels 2, 4, 6 and 8 raise a skill's own damage
+const lvArea = s => 1 + tune.lvArea * Math.floor(s.lv / 2); // and its reach: a radius, 艮's length, 乾's width
 const worldDmg = () => state.law === 'cloud' ? tune.cloudDmgMult : 1;
 // A share of the base damage. With a skill, its level counts; without (a branch's added hit), not.
 const pct = (coef, s) => tune.baseDmg * coef * (s ? lvMul(s) : 1) * worldDmg();
@@ -535,13 +546,13 @@ function castQian(s) {
   const crit = qianSureNext(s), base = Math.atan2(t.x - p.x, t.z - p.z);
   s.casts = (s.casts || 0) + 1;
   const sword = (a, dmg) => state.shots.push({ x: p.x, z: p.z, vx: Math.sin(a) * tune.qianSpeed, vz: Math.cos(a) * tune.qianSpeed,
-    life: tune.qianRange / tune.qianSpeed, dmg, pierce: br('qian_pierce') ? tune.qianPierceUp : tune.qianPierce, hit: [], crit, volley: curVolley });
+    life: tune.qianRange / tune.qianSpeed, dmg, wide: lvArea(s), pierce: br('qian_pierce') ? tune.qianPierceUp : tune.qianPierce, hit: [], crit, volley: curVolley });
   sword(base, pct(tune.qianCoef, s));
   if (br('qian_side')) for (let i = 0; i < tune.qianSideN; i++) sword(base + (i % 2 ? -1 : 1) * tune.qianSideAngle * (1 + Math.floor(i / 2)), pct(tune.qianSideCoef));
   sfx('sword'); return true;
 }
 function castKan(s) {
-  const p = state.player, R = br('kan_big') ? tune.kanBigRadius : tune.kanRadius;
+  const p = state.player, R = (br('kan_big') ? tune.kanBigRadius : tune.kanRadius) * lvArea(s);
   if (!anyWithin(R)) return false;
   const ring = { type: 'tide', x: p.x, z: p.z, r: 0.3, R, t: 0, dur: tune.kanSpread, hit: [], dmg: pct(tune.kanCoef, s), volley: curVolley };
   state.fx.push(ring);
@@ -552,7 +563,7 @@ function castGen(s) {
   const p = state.player, t = nearest(p.x, p.z, tune.detectRange);
   if (!t) return false;
   const l = Math.hypot(t.x - p.x, t.z - p.z) || 1, ux = -(t.z - p.z) / l, uz = (t.x - p.x) / l; // across the way to you
-  const g = { x: t.x, z: t.z, ux, uz, len: tune.genLen * (br('gen_long') ? 1 + tune.genLenUp : 1), wide: tune.genWide, t: 0, dur: tune.genTime, returned: false };
+  const g = { x: t.x, z: t.z, ux, uz, len: tune.genLen * (br('gen_long') ? 1 + tune.genLenUp : 1) * lvArea(s), wide: tune.genWide, t: 0, dur: tune.genTime, returned: false };
   const hits = []; near(g.x, g.z, g.len / 2 + 1, e => { if (ridgeDist(g, e.x, e.z) <= e.r) hits.push(e); });
   for (const e of hits) damage(e, pct(tune.genCoef, s), { src: 'gen' });
   const out = k => Math.hypot(g.x + k * g.len / 2 * ux, g.z + k * g.len / 2 * uz) > state.radius;
@@ -569,12 +580,12 @@ function endRidge() {
   state.queue.push(() => near(g.x, g.z, g.len / 2 + tune.genBurstR + 1, e => { if (ridgeDist(g, e.x, e.z) <= tune.genBurstR + e.r) damage(e, pct(tune.genBurstCoef), { src: 'gen', proc: true }); }));
 }
 function castKun(s) {
-  const p = state.player, hits = []; near(p.x, p.z, tune.kunRadius, e => hits.push(e));
+  const p = state.player, r = tune.kunRadius * lvArea(s), hits = []; near(p.x, p.z, r, e => hits.push(e));
   if (!hits.length) return false;
   for (const e of hits) damage(e, pct(tune.kunCoef, s), { src: 'kun' });
   s.count = (s.count || 0) + Math.min(hits.length, tune.kunHealCap);
   while (s.count >= tune.kunHealHits) { s.count -= tune.kunHealHits; heal(p.maxHp * (br('kun_heal') ? tune.kunHealUp : tune.kunHeal)); }
-  state.fx.push({ type: 'quake', x: p.x, z: p.z, r: tune.kunRadius, t: 0, dur: 0.45 });
+  state.fx.push({ type: 'quake', x: p.x, z: p.z, r, t: 0, dur: 0.45 });
   sfx('earth'); return true;
 }
 const WINDING = ['wind', 'aim', 'bwind', 'bfan', 'bwave'];
@@ -583,12 +594,12 @@ function castZhen(s) {
   const calm = state.enemies.filter(e => !(WINDING.includes(e.mode) && e.st > 0));
   const t = nearest(p.x, p.z, R, calm) || nearest(p.x, p.z, R);
   if (!t) return false;
-  state.fx.push({ type: 'zmark', x: t.x, z: t.z, r: tune.zhenRadius, t: 0, dur: tune.zhenWarn, volley: curVolley });
+  state.fx.push({ type: 'zmark', x: t.x, z: t.z, r: tune.zhenRadius * lvArea(s), t: 0, dur: tune.zhenWarn, volley: curVolley });
   return true;
 }
 function zhenFall(x, z, volley) { // the bolt lands where the ring was drawn, then jumps from whoever was nearest it
-  const s = skill('zhen'), hits = []; near(x, z, tune.zhenRadius, e => hits.push(e));
-  bolt(x, z, tune.zhenRadius);
+  const s = skill('zhen'), r = tune.zhenRadius * lvArea(s), hits = []; near(x, z, r, e => hits.push(e));
+  bolt(x, z, r);
   for (const e of hits) damage(e, pct(tune.zhenCoef, s), { src: 'zhen', volley });
   if (!hits.length) return;
   let from = hits[0]; for (const e of hits) if (dist2(x, z, e.x, e.z) < dist2(x, z, from.x, from.z)) from = e;
@@ -610,23 +621,29 @@ function castLi(s) {
   const p = state.player, t = nearest(p.x, p.z, tune.liRange);
   if (!t) return false;
   const l = Math.hypot(t.x - p.x, t.z - p.z) || 1;
-  state.balls.push({ x: p.x, z: p.z, vx: (t.x - p.x) / l * tune.liSpeed, vz: (t.z - p.z) / l * tune.liSpeed, left: tune.liRange, dmg: pct(tune.liCoef, s), volley: curVolley });
+  state.balls.push({ x: p.x, z: p.z, vx: (t.x - p.x) / l * tune.liSpeed, vz: (t.z - p.z) / l * tune.liSpeed, left: tune.liRange, r: (br('li_big') ? tune.liRadiusUp : tune.liRadius) * lvArea(s), dmg: pct(tune.liCoef, s), volley: curVolley });
   sfx('fire'); return true;
 }
 function castDui(s) {
-  const p = state.player, r = br('dui_big') ? tune.duiRadiusUp : tune.duiRadius, cands = [];
+  const p = state.player, r = (br('dui_big') ? tune.duiRadiusUp : tune.duiRadius) * lvArea(s), cands = [];
   for (const e of state.enemies) if (!e.dead && dist2(p.x, p.z, e.x, e.z) < tune.detectRange * tune.detectRange) cands.push(e);
   if (!cands.length) return false;
   let at = null, best = 0;
   for (const c of cands) { let n = 0; near(c.x, c.z, r, () => n++); if (n > best) { best = n; at = c; } }
-  const x = at.x, z = at.z, hits = []; near(x, z, r, e => hits.push(e));
+  let x = 0, z = 0; const hits = []; near(at.x, at.z, r, e => { x += e.x / best; z += e.z / best; }); // the middle of that crowd, not one of its members
+  { // never at your feet: round you on all sides, the crowd would be snatched onto you
+    let dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);
+    if (d < tune.duiKeep) { if (d < 0.5) { dx = at.x - p.x; dz = at.z - p.z; d = Math.hypot(dx, dz) || 1; } x = p.x + dx / d * tune.duiKeep; z = p.z + dz / d * tune.duiKeep; }
+  }
+  state.fx.push({ type: 'gulp', x, z, r, t: 0, dur: Math.max(0.15, tune.duiYank + 0.05) });
+  near(x, z, r, e => hits.push(e));
   for (const e of hits) damage(e, pct(tune.duiCoef, s), { src: 'dui' });
   state.pools.push({ x, z, r, t: 0, dur: tune.duiTime + (br('dui_long') ? tune.duiTimeUp : 0), next: tune.dotTick, dmg: pct(tune.duiTickCoef, s) });
   sfx('dui'); return true;
 }
 const CASTS = { qian: castQian, kan: castKan, gen: castGen, kun: castKun, zhen: castZhen, li: castLi, dui: castDui };
 
-const bladeRadius = () => tune.xunRadius * (br('xun_more') ? 1 + tune.xunMoreRadius : 1);
+const bladeRadius = () => tune.xunRadius * (br('xun_more') ? 1 + tune.xunMoreRadius : 1) * lvArea(skill('xun'));
 function updateSkills(dt) {
   const p = state.player;
   p.critBolt = Math.max(0, p.critBolt - dt);
@@ -643,7 +660,7 @@ function updateSkills(dt) {
     state.bladeN = n; state.bladeR = R;
     for (let i = 0; i < n; i++) {
       const a = p.bladeA + i / n * TAU;
-      near(p.x + Math.sin(a) * R, p.z + Math.cos(a) * R, tune.xunHitR, e => {
+      near(p.x + Math.sin(a) * R, p.z + Math.cos(a) * R, tune.xunHitR * lvArea(xs), e => {
         if (e.xunCd > 0) return;
         e.xunCd = p.fast ? tune.xunFastCd : tune.xunHitCd;
         damage(e, pct(tune.xunCoef, xs), { src: 'xun' });
@@ -657,7 +674,7 @@ function updateEffects(dt) {
   // Swords.
   for (const s of state.shots) {
     s.x += s.vx * dt; s.z += s.vz * dt; s.life -= dt;
-    near(s.x, s.z, tune.qianHitR, e => {
+    near(s.x, s.z, tune.qianHitR * s.wide, e => {
       if (s.hit.length >= s.pierce || s.hit.includes(e.id)) return;
       s.hit.push(e.id);
       damage(e, s.dmg, { src: 'qian', crit: s.crit, volley: s.volley });
@@ -671,7 +688,7 @@ function updateEffects(dt) {
     let met = false; near(b.x, b.z, tune.liHitR, () => { met = true; });
     if (!met && b.left > 0) continue;
     b.done = true;
-    const r = br('li_big') ? tune.liRadiusUp : tune.liRadius;
+    const r = b.r;
     state.fx.push({ type: 'blast', x: b.x, z: b.z, r, t: 0, dur: 0.35, c: 'li' });
     near(b.x, b.z, r, e => { damage(e, b.dmg, { src: 'li', volley: b.volley }); if (!e.dead) applyBurn(e); });
     sfx('blast');
@@ -730,7 +747,12 @@ function updateEffects(dt) {
   }
   state.gems = state.gems.filter(g => !g.taken);
   if (state.gems.length > 450) { const extra = state.gems.splice(0, state.gems.length - 450); for (const g of extra) gainXp(g.v); }
-  for (const q of state.pills) if (dist2(q.x, q.z, p.x, p.z) < 1.0) { q.taken = true; heal(tune.pillHeal); toast(`回復丹 +${tune.pillHeal}`, 'good'); sfx('pill'); }
+  for (const q of state.pills) { // it waits on the ground while you are unhurt, then comes from as far as a gem does
+    const d = Math.hypot(p.x - q.x, p.z - q.z);
+    if (p.hp >= p.maxHp || (d >= mag && !q.fly)) { q.fly = 0; continue; }
+    q.fly = 1; const s = Math.min(d, tune.magnetSpeed * dt); q.x += (p.x - q.x) / (d || 1) * s; q.z += (p.z - q.z) / (d || 1) * s;
+    if (d < tune.pickupRadius) { q.taken = true; heal(p.maxHp * tune.pillHeal); toast(p.hp >= p.maxHp ? '回復丹：生命補滿' : '回復丹：回復生命', 'good'); sfx('pill'); }
+  }
   state.pills = state.pills.filter(q => !q.taken);
 }
 // Damage over time: fire, 兌's pools, 巽's whirlwinds. It ticks once every dotTick; a tick that falls
@@ -830,7 +852,7 @@ function simStep(dt, mx, mz, dodge) {
     if (e.dead || e.mode === 'charge' || e.mode === 'bcharge') continue;
     near(e.x, e.z, e.r, f => {
       if (f === e || f.mode === 'charge') return;
-      const dx = e.x - f.x, dz = e.z - f.z, d = Math.hypot(dx, dz) || 0.01, o = e.r + f.r - d;
+      const dx = e.x - f.x, dz = e.z - f.z, d = Math.hypot(dx, dz) || 0.01, o = (e.r + f.r) * Math.max(e.pack, f.pack) - d;
       if (o > 0) { const w = f.kind === 'boss' ? 1 : e.kind === 'boss' ? 0 : 0.5; e.x += dx / d * o * w; e.z += dz / d * o * w; }
     });
   }

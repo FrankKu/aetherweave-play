@@ -30,6 +30,7 @@ function drawLines(x, y, w, bits, color, lh, gap, flip = -1, k = 0, glowLine = -
     ctx.fillRect(x, yy, (w - hole) / 2, lh); ctx.fillRect(x + (w + hole) / 2, yy, (w - hole) / 2, lh);
   }
 }
+const inkOn = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)); return 0.3 * r + 0.59 * g + 0.11 * b > 125 ? INK : '#fff8e8'; }; // dark lines on a light tile
 function drawTrigram(cx, cy, size, key, color) {
   const lh = size * 0.18, gap = size * 0.14, w = size;
   drawLines(cx - w / 2, cy - (3 * lh + 2 * gap) / 2, w, TRIGRAMS[key].bits, color || TRIGRAMS[key].color, lh, gap);
@@ -217,28 +218,31 @@ function drawTouch() {
 
 // ---- Cards --------------------------------------------------------------------------------
 // {key} is that config.js value, {%key} the same as a percentage: a card always says what the fight uses.
-const fillText = s => s.replace(/\{(%?)(\w+)\}/g, (_, p, k) => p ? `${Math.round(tune[k] * 1000) / 10}%` : String(tune[k]));
+const fillText = (s, grown = 1) => s.replace(/\{([%*]?)(\w+)\}/g, (_, p, k) => p === '%' ? `${Math.round(tune[k] * 1000) / 10}%` : String(p ? Math.round(tune[k] * grown * 10) / 10 : tune[k]));
+const AREA_WORD = { qian: '寬度', gen: '長度' }; // what a level widens, where it is not a circle
 function cardText(c) {
   const T = TRIGRAMS[c.key];
   if (c.type === 'new') return { tag: '新卦', what: fillText(T.what), when: fillText(T.when), limit: fillText(T.limit), name: `${T.ch} · ${T.skill}`, sub: 'Lv 1' };
   if (c.type === 'up') {
-    const s = skill(c.key), nl = s.lv + 1, dmg = lv => Math.round(100 * lvMul({ lv }));
-    return { tag: '升級', what: `${T.skill}本身的傷害 ${dmg(s.lv)}% → ${dmg(nl)}%`, when: '立即生效', limit: nl < tune.maxLevel ? `下一級（Lv ${nl + 1}）可選一項強化` : '已是最高等級', name: `${T.ch} · ${T.skill}`, sub: `Lv ${s.lv} → ${nl}` };
+    const s = skill(c.key), nl = s.lv + 1, dmg = lv => Math.round(100 * lvMul({ lv })), area = lv => Math.round(100 * lvArea({ lv }));
+    return { tag: '升級', what: `傷害 ${dmg(s.lv)}% → ${dmg(nl)}%，${AREA_WORD[c.key] || '範圍'} ${area(s.lv)}% → ${area(nl)}%`, when: '立即生效', limit: nl < tune.maxLevel ? `下一級（Lv ${nl + 1}）可選一項強化` : '已是最高等級', name: `${T.ch} · ${T.skill}`, sub: `Lv ${s.lv} → ${nl}` };
   }
   if (c.type === 'branch') {
     const b = BRANCHES[c.key].find(b => b.id === c.id), lv = skill(c.key).lv;
-    return { tag: '強化', what: fillText(b.what), when: fillText(b.when), limit: fillText(b.limit), name: `${T.ch} · ${b.name}`, sub: `${T.skill}　Lv ${lv} → ${lv + 1}` };
+    return { tag: '強化', what: fillText(b.what, lvArea({ lv })), when: fillText(b.when), limit: fillText(b.limit), name: `${T.ch} · ${b.name}`, sub: `${T.skill}　Lv ${lv} → ${lv + 1}` };
   }
   return { tag: '回復', what: '回復 30 點生命', when: '立即', limit: '不超過上限', name: '養息', sub: '' };
 }
 function drawCard(x, y, w, h, c, sel, U) {
-  const T = c.key ? TRIGRAMS[c.key] : { color: '#9fe8a0', deep: '#2a6a3a' };
+  const T = c.key ? TRIGRAMS[c.key] : { color: '#9fe8a0', hex: '#2a6a3a' };
   ctx.fillStyle = 'rgba(28,22,44,0.94)'; roundRect(x, y, w, h, 14); ctx.fill();
   ctx.strokeStyle = sel ? '#fff2c0' : T.color; ctx.lineWidth = sel ? 5 : 2; roundRect(x, y, w, h, 14); ctx.stroke();
-  ctx.fillStyle = T.deep; roundRect(x + 8, y + 8, w - 16, 64 * U, 10); ctx.fill();
-  if (c.key) drawTrigram(x + 52 * U, y + 8 + 32 * U, 46 * U, c.key, '#fff8e8');
+  ctx.fillStyle = T.hex; roundRect(x + 8, y + 8, w - 16, 64 * U, 10); ctx.fill();
+  if (c.key) drawTrigram(x + 52 * U, y + 8 + 32 * U, 46 * U, c.key, inkOn(T.hex));
   const t = cardText(c);
-  text(t.tag, x + w - 20, y + 8 + 32 * U, 20 * U, '#fff8e8', 'right');
+  ctx.font = `${20 * U}px ${FONT}`; const tagW = ctx.measureText(t.tag).width + 24 * U; // on its own dark plate: some tiles are light
+  ctx.fillStyle = 'rgba(28,22,44,0.8)'; roundRect(x + w - 18 - tagW, y + 8 + 14 * U, tagW, 36 * U, 8); ctx.fill();
+  text(t.tag, x + w - 18 - tagW / 2, y + 8 + 32 * U, 20 * U, '#fff8e8');
   const tx = x + 18, tw = w - 36, fs = 17 * U; let yy = y + 96 * U;
   const row = (label, body, col) => { text(label, tx, yy, 15 * U, '#c8b8e8', 'left'); yy += fs * 1.35; yy = para(body, tx, yy, tw, fs, col || PAPER, 1.38) + 6 * U; };
   row('會發生什麼', t.what); row('觸發條件', t.when); row('限制', t.limit, '#e8dcc8');
@@ -336,8 +340,8 @@ function drawPick(sel) {
     const T = TRIGRAMS[b.key], on = i === sel;
     ctx.fillStyle = 'rgba(28,22,44,0.92)'; roundRect(b.x, b.y, b.w, b.h, 12); ctx.fill();
     ctx.strokeStyle = on ? '#fff2c0' : T.color; ctx.lineWidth = on ? 5 : 2; roundRect(b.x, b.y, b.w, b.h, 12); ctx.stroke();
-    ctx.fillStyle = T.deep; roundRect(b.x + 8, b.y + 8, 86, 76, 8); ctx.fill();
-    drawTrigram(b.x + 51, b.y + 46, 56, b.key, '#fff8e8');
+    ctx.fillStyle = T.hex; roundRect(b.x + 8, b.y + 8, 86, 76, 8); ctx.fill();
+    drawTrigram(b.x + 51, b.y + 46, 56, b.key, inkOn(T.hex));
     text(T.ch, b.x + 112, b.y + 34, 30, T.color, 'left');
     text(T.skill, b.x + 162, b.y + 34, 24, PAPER, 'left');
     text(T.img, b.x + 112, b.y + 68, 17, '#c8c0d8', 'left');
