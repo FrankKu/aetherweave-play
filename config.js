@@ -43,11 +43,14 @@
     xpQuad: R(0.6, 0, 3, 0.05),
     firstMagnet: R(14, 1, 30, 1),           // m: in the first 30 s gems come from this far, so the first level-up is never late
     firstXp: R(2, 1, 5, 1),                 // xp a gem gives in the first 30 s (首批經驗集中)
-    pillChance: R(0.004, 0, 0.1, 0.001),    // chance a kill drops a healing pill
+    pillChance: R(0.002, 0, 0.1, 0.001),    // chance a kill drops a healing pill
+    pillEvery: R(35, 5, 300, 5),            // s: with none for this long, the next kill drops one
+    pillLowEvery: R(15, 3, 120, 1), pillLow: R(0.4, 0, 1, 0.05), // the same while you are under this share of HP
     pillHeal: R(1, 0.1, 1, 0.05),           // share of max HP; it flies to you like a gem, and only once you are hurt
     // ---- Drops that last the run, each kind up to boostMax. A kill drops one by chance, an elite always
-    boostChance: R(0.003, 0, 0.1, 0.001),
-    boostMax: R(5, 0, 20, 1),
+    boostChance: R(0.002, 0, 0.1, 0.001),
+    boostFirst: R(6, 0, 120, 1), boostEvery: R(12, 3, 300, 1), // s: the first of a run, and the longest wait for the next
+    boostMax: R(8, 0, 20, 1),
     boostSpeed: R(0.06, 0, 0.5, 0.01),      // walking speed, share added by each
     boostMagnet: R(0.25, 0, 1, 0.05),       // pickup distance, share added by each
     boostHaste: R(0.06, 0, 0.5, 0.01),      // attack speed added by each

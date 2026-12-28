@@ -22,6 +22,8 @@ function newRun(firstKey, artKey) {
   state.skills = [{ key: firstKey, lv: 1, cd: 0.6, br: {} }];
   state.level = 1; state.xp = 0; state.need = xpNeed(1); state.pending = 0;
   state.kills = 0; state.totalTime = 0; state.combo = 0; state.comboAt = -9; state.comboBest = 0;
+  state.dmgBy = {}; state.killBy = {}; state.killKind = {}; state.hurtBy = {}; // for the run's record
+  state.pillAt = 0; state.boostAt = 0; state.boostN = 0;
   state.shake = 0; state.stop = 0; state.stopAt = -9; state.chestReady = 0; state.chestsOpened = 0;
   state.boosts = { speed: 0, magnet: 0, haste: 0 }; state.castWait = 0;
   state.art = { key: artKey, t: 0, wait: 0, held: false, x: 0, z: 0 }; state.volleyN = 0; state.volleySeen = false;
@@ -42,7 +44,7 @@ function startStage(n) {
   state.rec = { kills: 0, dmgTaken: 0, time: 0, killAll: 0, openKills: 0, gateKills: 0, massKills: 0, roundKills: 0, counterKills: 0,
     dodges: 0, volleys: 0, volleyHits: 0, clears: 0, bossFight: 0, bossClose: 0 };
   state.recent = []; state.counterRun = 0; state.dodgedAt = -9; state.shout = null; state.shoutAt = [-99, -99, -99, -99, -99, -99];
-  state.lineAt = [-9, -9, -9, -9, -9, -9]; state.lit = [false, false, false, false, false, false]; state.bursts = 0;
+  state.deedAt = []; state.lineAt = [-9, -9, -9, -9, -9, -9]; state.lit = [false, false, false, false, false, false]; state.bursts = 0;
   state.linkSeen = state.linkSeen || {}; state.linkLast = {};
   const p = state.player;
   if (n > 1) { p.hp = Math.min(p.maxHp, p.hp + p.maxHp * tune.clearHeal); p.x = 0; p.z = 5; p.px = 0; p.pz = 5; }
@@ -411,6 +413,7 @@ function damage(e, amt, o) {
   if (v && !v.hit) { v.hit = true; state.rec.volleyHits++; } // a volley that met an enemy, counted once
   const direct = !o.proc && !o.dot, crit = direct && (o.crit || rng() < critChance());
   const a = amt * (e.crowd ? 1 + tune.crowdVuln : 1) * (crit ? tune.critMult : 1);
+  state.dmgBy[o.src] = (state.dmgBy[o.src] || 0) + a;
   e.hp -= a; e.flash = Math.min(1, e.flash + (o.dot ? 0.25 : 0.8));
   if (!o.dot) { // a number for every blow; past the limit the oldest goes first
     state.nums.push({ x: e.x, z: e.z, side: ((e.id * 7) % 5 - 2) * 0.18, v: Math.round(a), crit, t: 0, dur: crit ? 0.7 : 0.45 });
@@ -483,7 +486,7 @@ function recordKills(list) {
 }
 function done(line) { // one of the six was just done: call it out, and its line flares
   if (line === state.restLine) return;
-  state.lineAt[line] = state.totalTime;
+  state.lineAt[line] = state.totalTime; if (state.totalTime - (state.deedAt[line] ?? -9) >= 1) { state.deedAt[line] = state.totalTime; events.push({ type: 'deed', line: line + 1 }); }
   if (state.totalTime - state.shoutAt[line] < tune.shoutEvery || (state.shout && state.totalTime - state.shout.t < 0.7)) return;
   state.shoutAt[line] = state.totalTime; state.shout = { line, t: state.totalTime }; sfx('shout');
 }
@@ -517,13 +520,20 @@ function kill(e, o) {
     for (let i = 0; i < 10; i++) state.gems.push({ x: e.x + (rng() - 0.5) * 3, z: e.z + (rng() - 0.5) * 3, v: v / 10, fly: 0 });
   } else state.gems.push({ x: e.x, z: e.z, v, fly: 0 });
 
-  if (rng() < tune.pillChance) state.pills.push({ x: e.x + 0.3, z: e.z });
-  if (e.kind === 'elite' || rng() < tune.boostChance) dropBoost(e);
-  if (e.kind === 'elite') { state.chests.push({ x: e.x, z: e.z, fly: 0 }); hold(tune.stopElite); shake(0.45); sfx('blast'); toast('犀王倒下，留下一只寶箱', 'link', 2.6); }
+  dropLoot(e);
+  state.killBy[o.src] = (state.killBy[o.src] || 0) + 1; state.killKind[e.kind] = (state.killKind[e.kind] || 0) + 1;
+  if (e.kind === 'elite') { hold(tune.stopElite); shake(0.45); sfx('blast'); toast('犀王倒下，留下一只寶箱', 'link', 2.6); }
   if (e.kind === 'boss') { hold(tune.stopBoss); shake(0.8); state.phase = 'clear'; state.clearT = 0; state.hazards = []; sfx('clear'); events.push({ type: 'bossDown' }); }
   sfx('kill');
 }
 
+// A little chance, and never a long wait: each kind of drop has a longest time without one.
+function dropLoot(e) {
+  const now = state.totalTime, elite = e.kind === 'elite', p = state.player;
+  if (rng() < tune.pillChance || now - state.pillAt >= (p.hp < p.maxHp * tune.pillLow ? tune.pillLowEvery : tune.pillEvery)) { state.pillAt = now; state.pills.push({ x: e.x + 0.3, z: e.z }); }
+  if (elite || rng() < tune.boostChance || now - state.boostAt >= (state.boostN ? tune.boostEvery : tune.boostFirst)) { state.boostAt = now; state.boostN++; dropBoost(e); }
+  if (elite) state.chests.push({ x: e.x, z: e.z });
+}
 function dropBoost(e) { // a kind not yet full, and not already lying there enough to fill it
   const kinds = BOOST_ORDER.filter(k => state.boosts[k] + state.drops.filter(d => d.kind === k).length < tune.boostMax);
   if (kinds.length) state.drops.push({ kind: kinds[Math.floor(rng() * kinds.length)], x: e.x - 0.3, z: e.z, fly: 0 });
@@ -535,8 +545,9 @@ function hurt(amt, src) {
   if (p.inv > 0 || p.hurt > 0 || state.phase === 'clear') return false;
   let a = amt;
   if (p.shield > 0) { const s = Math.min(p.shield, a); p.shield -= s; a -= s; }
+  state.hurtBy[src] = (state.hurtBy[src] || 0) + amt;
   p.hp -= a; state.rec.dmgTaken += amt; p.hurt = tune.hurtInvuln; p.dashHurt = true; state.hurtFlash = 1; shake(0.22);
-  sfx('hurt'); events.push({ type: 'hurt', amt, src });
+  sfx('hurt'); events.push({ type: 'hurt', amt, src, hp: Math.round(p.hp), x: Math.round(p.x), z: Math.round(p.z) });
   if (p.hp <= 0) { p.hp = 0; state.dead = true; }
   return true;
 }
@@ -550,7 +561,7 @@ function tryDodge(mx, mz) {
   if (!dx && !dz) { dx = Math.sin(p.face); dz = Math.cos(p.face); }
   const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
   p.charges--; p.dash = tune.dodgeTime; p.inv = tune.dodgeInvuln; p.dx = dx; p.dz = dz; p.dodgeN++; p.dodgeOk = false; p.zones = dangerZones(); p.dashHurt = false;
-  sfx('dodge'); events.push({ type: 'dodge' });
+  sfx('dodge'); events.push({ type: 'dodge', inWarning: p.zones.length });
   if (br('xun_gust')) state.gusts.push({ x: p.x, z: p.z, r: tune.xunGustRadius, t: 0, dur: tune.xunGustTime, next: tune.dotTick });
 }
 // The red warnings you stand in: a charge's lane, an archer's line of aim, the guardian's fan. They count
@@ -845,7 +856,7 @@ function updateEffects(dt) {
     const d = Math.hypot(p.x - q.x, p.z - q.z);
     if (p.hp >= p.maxHp || (d >= mag && !q.fly)) { q.fly = 0; continue; }
     q.fly = 1; const s = Math.min(d, tune.magnetSpeed * dt); q.x += (p.x - q.x) / (d || 1) * s; q.z += (p.z - q.z) / (d || 1) * s;
-    if (d < tune.pickupRadius) { q.taken = true; heal(p.maxHp * tune.pillHeal); toast(p.hp >= p.maxHp ? '回復丹：生命補滿' : '回復丹：回復生命', 'good'); sfx('pill'); }
+    if (d < tune.pickupRadius) { q.taken = true; heal(p.maxHp * tune.pillHeal); toast(p.hp >= p.maxHp ? '回復丹：生命補滿' : '回復丹：回復生命', 'good'); sfx('pill'); events.push({ type: 'pill' }); }
   }
   state.pills = state.pills.filter(q => !q.taken);
   for (const q of state.drops) {

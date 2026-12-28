@@ -337,6 +337,15 @@ function drawChest(C) {
   if (C.shown >= n) text(touchMode ? '點一下繼續' : 'Enter／空白鍵／點擊 繼續', cx, H - 40, 22, GOLD);
 }
 
+// ---- The record's buttons, on whichever screen has them, and the word after a tap ------------------
+function drawExport() {
+  for (const b of exportBtns()) {
+    ctx.fillStyle = 'rgba(28,22,44,0.92)'; roundRect(b.x, b.y, b.w, b.h, 12); ctx.fill(); ctx.strokeStyle = '#9fc4e8'; ctx.lineWidth = 2; roundRect(b.x, b.y, b.w, b.h, 12); ctx.stroke();
+    text(b.label + (touchMode ? '' : `（${b.key}）`), b.x + b.w / 2, b.y + b.h / 2, 20, PAPER);
+  }
+  if (exportNoteT > 0) { ctx.font = `20px ${FONT}`; const w = ctx.measureText(exportNote).width + 50; panel(W / 2 - w / 2, H - 110, w, 44, 0.9); text(exportNote, W / 2, H - 88, 20, '#bfe8ff'); }
+}
+
 // ---- Menus --------------------------------------------------------------------------------
 function drawFsBtn(hintY) { // the full-screen button, or the line that stands in for it
   if (FS_OK) {
@@ -352,7 +361,7 @@ function drawTitle() {
   text('天衍四九', W / 2, 300, 92, '#fff4d0');
   text('Aetherweave: The Fiftieth', W / 2, 368, 28, '#e8dcb0');
   text('天衍四九，逆命為一。', W / 2, 414, 24, '#d8d0f0');
-  const lines = touchMode ? ['左半螢幕拖曳：移動', '右下按鈕：閃避（前 0.2 秒無敵）', '卦技自動施放；升級時點卡片三選一'] : CONTROLS;
+  const lines = touchMode ? ['左半螢幕拖曳：移動', '右下按鈕：閃避（前 0.3 秒無敵）', '卦技自動施放；升級時點卡片三選一'] : CONTROLS;
   panel(W / 2 - 330, 448, 660, 40 + lines.length * 32, 0.6);
   lines.forEach((c, i) => text(c, W / 2, 476 + i * 32, 19, '#e8e2f2'));
   const blink = 0.6 + 0.4 * Math.sin(uiT * 4);
