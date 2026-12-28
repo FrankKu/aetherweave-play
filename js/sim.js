@@ -561,7 +561,8 @@ function tryDodge(mx, mz) {
   if (!dx && !dz) { dx = Math.sin(p.face); dz = Math.cos(p.face); }
   const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
   p.charges--; p.dash = tune.dodgeTime; p.inv = tune.dodgeInvuln; p.dx = dx; p.dz = dz; p.dodgeN++; p.dodgeOk = false; p.zones = dangerZones(); p.dashHurt = false;
-  sfx('dodge'); events.push({ type: 'dodge', inWarning: p.zones.length });
+  if (mirrorReady()) armVolley(); // out of a crowd: enough for 古鏡, though no successful dodge
+  sfx('dodge'); events.push({ type: 'dodge', inWarning: p.zones.length, near: crowdNear() });
   if (br('xun_gust')) state.gusts.push({ x: p.x, z: p.z, r: tune.xunGustRadius, t: 0, dur: tune.xunGustTime, next: tune.dotTick });
 }
 // The red warnings you stand in: a charge's lane, an archer's line of aim, the guardian's fan. They count
@@ -592,6 +593,8 @@ function dodgeSuccess() {
 // held until then. Then the wait runs, and nothing done during it counts. Only the player's action
 // arms one, never a hit or a kill, so a volley cannot call the next.
 let curVolley = null; // the volley whose casts are being made now; what they throw carries it
+const crowdNear = () => { const p = state.player; let n = 0; for (const e of state.enemies) if (!e.dead && dist2(e.x, e.z, p.x, p.z) < tune.mirrorNear ** 2) n++; return n; };
+const mirrorReady = () => state.art.key === 'mirror' && crowdNear() >= tune.mirrorN;
 function armVolley() { const a = state.art; if (tune.volley === 'on' && a.wait <= 0) a.held = true; }
 function updateArtifact(dt) {
   const a = state.art, p = state.player;

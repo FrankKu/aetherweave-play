@@ -118,6 +118,7 @@
     volleyWait: R(5, 0, 20, 0.5),           // s after a volley before the next; what you do meanwhile does not count
     sealStand: R(1.5, 0.3, 5, 0.1),         // s 銅印 asks you to hold your ground
     sealRadius: R(5, 0, 8, 0.25),         // m: moving, or one dodge from the middle, still counts; leave it and it starts again round you
+    mirrorN: R(5, 1, 40, 1), mirrorNear: R(7, 1, 12, 0.5), // 古鏡 also goes off on a dodge begun with this many enemies within this many m
     volleyXunCoef: R(0.5, 0.1, 3, 0.05),    // 巽 in a volley: one sweep over its whole circle
 
     // ---- 乾 天行 (sword light through a line of enemies)
@@ -207,18 +208,18 @@
 
     // ---- The six lines (GDD ch.07): six ways to kill. Each is a share, so neither the artifact nor how
     // strong you are decides it: brightness is what you did / its target, and the brightest line flips.
-    // (provisional) targets from simulated stages; set them again from 10 or more real ones.
-    yao1Target: R(0.6, 0.02, 1, 0.01),      // share of the first 30 s's kills made up at a lit gate
+    // (provisional) targets led by the first real record (two stages), simulated stages kept in view; set them again from 10 or more real ones.
+    yao1Target: R(0.75, 0.02, 1, 0.01),      // share of the first 30 s's kills made up at a lit gate
     gateNear: R(16, 4, 30, 1),              // m from a lit gate, for that
-    yao2Target: R(0.66, 0.02, 1, 0.01),      // share of the fallen that fell in a crowd at once
+    yao2Target: R(0.76, 0.02, 1, 0.01),      // share of the fallen that fell in a crowd at once
     massN: R(10, 3, 40, 1), massTime: R(0.3, 0.05, 2, 0.05), // that many, within this many s
-    yao3Target: R(0.6, 0.02, 1, 0.01),      // share of the fallen that fell while you were surrounded
+    yao3Target: R(0.5, 0.02, 1, 0.01),      // share of the fallen that fell while you were surrounded
     roundN: R(8, 2, 40, 1), roundNear: R(10, 2, 15, 0.5), // that many enemies, within this many m of you
-    yao4Target: R(0.25, 0.02, 1, 0.01),      // share of the fallen that fell just after a successful dodge
+    yao4Target: R(0.16, 0.02, 1, 0.01),      // share of the fallen that fell just after a successful dodge
     counterTime: R(2, 0.5, 6, 0.1),         // s, for that
     yao5Target: R(0.62, 0.02, 1, 0.01),      // share of volleys that cleared a crowd
     clearN: R(5, 1, 30, 1),                 // kills that make one do so
-    yao6Target: R(0.3, 0.02, 1, 0.01),      // share of the guardian fight spent close to him
+    yao6Target: R(0.25, 0.02, 1, 0.01),      // share of the guardian fight spent close to him
     bossNear: R(6, 2, 12, 0.5),             // m, for that
     yaoLeast: R(100, 10, 400, 10),          // kills a share is measured against at least, so the first few cannot light a line
     burst: { value: 'on', options: ['on', 'off'] }, // a line fully lit sets off one free volley, once a stage each

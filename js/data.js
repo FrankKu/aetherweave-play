@@ -49,8 +49,8 @@ const TRIGRAM_ORDER = ['qian', 'xun', 'kan', 'gen', 'kun', 'zhen', 'li', 'dui'];
 // Artifacts (GDD ch.05): one a run, no levels, no button. Do its action and every skill casts once.
 const ARTIFACTS = {
   mirror: { key: 'mirror', name: '古鏡', color: '#9fc4e8', deep: '#2f4f78',
-    when: '成功閃過一次攻擊：衝鋒、箭、箭雨或震波', tip: '站在紅色預警裡時，閃到外面就算',
-    limit: '空閃和穿過敵人身體都不算；齊發後等 {volleyWait} 秒' },
+    when: '成功閃過一次攻擊，或從怪堆裡閃開', tip: '踩到紅色預警就閃出去；身邊有 {mirrorN} 隻以上時，閃避也算',
+    limit: '身邊沒什麼敵人的空閃不算；齊發後等 {volleyWait} 秒' },
   seal: { key: 'seal', name: '銅印', color: '#e0a868', deep: '#7a4a22',
     when: '在腳下的圈內守住 {sealStand} 秒', tip: '不用停步，在圈內繞著走就算',
     limit: '圈的半徑 {sealRadius} 公尺，離開就重新計時；齊發後等 {volleyWait} 秒' },
