@@ -24,7 +24,7 @@ function newRun(firstKey, artKey) {
   state.kills = 0; state.totalTime = 0; state.combo = 0; state.comboAt = -9; state.comboBest = 0;
   state.dmgBy = {}; state.killBy = {}; state.killKind = {}; state.hurtBy = {}; // for the run's record
   state.pillAt = 0; state.boostAt = 0; state.boostN = 0;
-  state.fused = null; state.shatters = 0; state.rocksMade = 0; // the run's own hexagram, once made
+  state.fused = null; state.shatters = 0; state.rocksMade = 0; state.rockAt = -9; // the run's own hexagram, once made
   state.shake = 0; state.stop = 0; state.stopAt = -9; state.chestReady = 0; state.chestsOpened = 0;
   state.boosts = { speed: 0, magnet: 0, haste: 0 }; state.castWait = 0;
   state.art = { key: artKey, t: 0, wait: 0, held: false, x: 0, z: 0 }; state.volleyN = 0; state.volleySeen = false;
@@ -486,23 +486,29 @@ function freeze(e) { // 古鏡: it stops where it is, its warning with it
 function shatter(e, o) {
   if (!state.fused || state.fused.art !== 'mirror' || o.ice || !(e.frozen > 0 || (o.src === state.fused.key && !o.proc && !o.dot))) return;
   const x = e.x, z = e.z; state.shatters++;
-  state.fx.push({ type: 'ice', x, z, r: tune.fuseShatterR, a: e.phase, t: 0, dur: 0.32 }); sfx('ice');
+  state.fx.push({ type: 'ice', x, z, r: tune.fuseShatterR, a: e.phase, t: 0, dur: 0.55 }); sfx('ice');
   state.queue.push(() => near(x, z, tune.fuseShatterR, f => damage(f, pct(tune.fuseShatter, skill(state.fused.key)), { src: state.fused.key, proc: true, ice: true })));
 }
 // 銅印: what the fused skill fells flies off as a rock, the way it was struck. A rock never makes a rock.
 function toRock(e, o) {
-  if (!state.fused || state.fused.art !== 'seal' || o.rock || o.dot || o.src !== state.fused.key || (o.proc && !o.burst) || state.rocks.length >= tune.fuseRockMax) return;
+  if (!state.fused || state.fused.art !== 'seal' || o.rock || o.dot || o.src !== state.fused.key || o.proc || state.rocks.length >= tune.fuseRockMax || state.totalTime - state.rockAt < tune.fuseRockEvery) return;
   const from = o.from || state.player; let dx = from.vx ?? e.x - from.x, dz = from.vz ?? e.z - from.z; const l = Math.hypot(dx, dz);
   if (l < 0.05) { dx = Math.sin(e.phase); dz = Math.cos(e.phase); } else { dx /= l; dz /= l; }
-  state.rocksMade++;
-  state.rocks.push({ x: e.x, z: e.z, vx: dx * tune.fuseRockSpeed, vz: dz * tune.fuseRockSpeed, left: tune.fuseRockDist, far: tune.fuseRockDist, spin: e.phase, hit: [], dmg: pct(tune.fuseRock, skill(state.fused.key)) });
+  // It rolls across, round you, through those closing in; straight on it would leave the screen at once.
+  const p = state.player, ox = e.x - p.x, oz = e.z - p.z, d = Math.hypot(ox, oz) || 1, side = dx * oz - dz * ox >= 0 ? 1 : -1, turn = state.rocksMade % 2 ? side : -side;
+  dx = -oz / d * turn * 0.96 - ox / d * 0.28; dz = ox / d * turn * 0.96 - oz / d * 0.28;
+  state.rockAt = state.totalTime; e.rolled = true; rollRock(e.x, e.z, dx, dz);
+}
+function rollRock(x, z, dx, dz) {
+  state.rocksMade++; sfx('rock'); shake(0.12);
+  state.rocks.push({ x, z, vx: dx * tune.fuseRockSpeed, vz: dz * tune.fuseRockSpeed, left: tune.fuseRockDist, far: tune.fuseRockDist, spin: 0, hit: [], dmg: pct(tune.fuseRock, skill(state.fused.key)) });
 }
 function updateRocks(dt) {
   for (const k of state.rocks) {
     k.x += k.vx * dt; k.z += k.vz * dt; k.left -= tune.fuseRockSpeed * dt; k.spin += dt * 14;
     near(k.x, k.z, tune.fuseRockR, e => {
       if (k.hit.length >= tune.fuseRockHits || k.hit.includes(e.id)) return;
-      k.hit.push(e.id); damage(e, k.dmg, { src: state.fused.key, proc: true, rock: true }); if (!e.dead) pushAway(e, k, tune.fusePush); if (k.hit.length === 1) sfx('rock');
+      k.hit.push(e.id); damage(e, k.dmg, { src: state.fused.key, proc: true, rock: true }); if (!e.dead) pushAway(e, k, tune.fusePush * 1.6);
     });
     if (k.hit.length >= tune.fuseRockHits || Math.hypot(k.x, k.z) > state.radius) k.left = 0;
   }
@@ -512,7 +518,8 @@ function closeLake(b) { // 山澤損: what the lake held is blown apart
   if (!state.fused || state.fused.key !== 'dui') return;
   if (state.fused.art === 'mirror') { near(b.x, b.z, b.r, freeze); state.fx.push({ type: 'ice', x: b.x, z: b.z, r: b.r, a: 0, t: 0, dur: 0.4 }); sfx('ice'); return; }
   const hits = []; near(b.x, b.z, b.r, e => hits.push(e));
-  for (const e of hits) { damage(e, pct(tune.fuseBurst, skill('dui')), { src: 'dui', proc: true, burst: true, from: b }); if (!e.dead) { e.held = false; e.pushAt = -9; pushAway(e, b, tune.fuseThrow); } }
+  for (const e of hits) { damage(e, pct(tune.fuseBurst, skill('dui')), { src: 'dui', proc: true }); if (!e.dead) { e.held = false; e.pushAt = -9; pushAway(e, b, tune.fuseThrow); } }
+  if (hits.length) for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + 0.2; rollRock(b.x + Math.sin(a), b.z + Math.cos(a), Math.sin(a), Math.cos(a)); } // eight rocks, every way
   state.fx.push({ type: 'blast', x: b.x, z: b.z, r: b.r, t: 0, dur: 0.4, c: 'dui' }); sfx('blast'); if (hits.length >= 5) shake(0.2);
 }
 function applySlow(e, move, atk, time) {
@@ -575,7 +582,7 @@ function kill(e, o) {
   const p = state.player, R = state.rec;
   shatter(e, o); toRock(e, o);
   R.kills++; state.kills++;
-  state.pops.push({ x: e.x, z: e.z, r: e.r, kind: e.kind, a: e.phase, t: 0, dur: 0.4 });
+  if (!e.rolled) state.pops.push({ x: e.x, z: e.z, r: e.r, kind: e.kind, a: e.phase, t: 0, dur: 0.4 });
   state.score += e.xp;
   let v = e.xp * (state.law === 'plenty' ? tune.plentyXp : 1);
   if (state.stage === 1 && state.stageT < 30) v = Math.max(v, tune.firstXp);
@@ -693,7 +700,7 @@ function sweepXun(s) { // 巽: the blades sweep out once over all they can reach
 // ---- Skills -------------------------------------------------------------------------------
 const lvMul = s => (1 + tune.lvDmg * Math.floor(s.lv / 2)) * (s.fused ? (s.key === 'dui' ? tune.fuseDmgDui : tune.fuseDmg) : 1); // levels 2, 4, 6 and 8 raise a skill's own damage
 const lvArea = s => 1 + tune.lvArea * Math.floor(s.lv / 2); // and its reach: a radius, 艮's length, 乾's width
-const reach = s => tune.detectRange * lvArea(s); // how far it finds a target, and flies: it grows with the skill
+const reach = s => tune.detectRange * (1 + tune.lvReach * Math.floor(s.lv / 2)); // how far it finds a target, and flies: it grows with the skill
 const manyOf = s => 1 + Math.floor(s.lv / tune.moreEvery); // how many a cast sends, for the trigrams that aim
 function targets(range, n, skip = []) { // that many enemies to aim at, never one twice
   const p = state.player, out = [];

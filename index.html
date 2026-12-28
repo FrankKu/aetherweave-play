@@ -555,7 +555,7 @@ function renderWorld() {
   list.push({ kind: tune.traveler === 2 ? 'playerF' : 'player', x: cx, z: cz, yaw: p.face, s: FIG_S, bob: p.dash > 0 ? 0.15 : Math.abs(Math.sin(t * 9)) * (p.moving ? 0.07 : 0.02), flash: pf, squash: p.dash > 0 ? 0.85 : 1,
     tint: p.inv > 0 ? col('#bff0ff') : null, tintK: 0.6 });
   for (const e of state.enemies) {
-    const tint = e.frozen > 0 ? col('#c8f0ff') : e.burn > 0 ? col('#ff8a50') : e.slow > 0 ? col(TRIGRAMS.kan.hex) : null;
+    const tint = e.frozen > 0 ? col('#8fdcff') : e.burn > 0 ? col('#ff8a50') : e.slow > 0 ? col(TRIGRAMS.kan.hex) : null;
     let bob = 0, squash = 1;
     if (e.frozen > 0) bob = 0; // still as ice
     else if (e.kind === 'chaser') bob = Math.abs(Math.sin(t * 8 + e.phase)) * 0.12;
@@ -643,8 +643,8 @@ function renderWorld() {
       const r = q(0.6 + (f.r - 0.6) * k), m = F.friendly.get(ringGeo(Math.max(0, r - 0.5), r)); m.position.set(f.x, 0.5, f.z);
       m.material.color.set(TRIGRAMS.xun.hex); m.material.opacity = 0.7 * (1 - k * 0.6) * fa;
     } else if (f.type === 'ice') { // shards fly out over a pale ring
-      const m = F.friendly.get(ringGeo(q(Math.max(0, f.r * k - 0.35)), q(f.r * k + 0.05))); m.position.set(f.x, 0.09, f.z); m.material.color.set('#dff6ff'); m.material.opacity = 0.85 * (1 - k) * fa;
-      for (let i = 0; i < 7; i++) { const a = f.a + i / 7 * TAU, d = f.r * (0.2 + 0.8 * k); F.ice.add(trs(f.x + Math.sin(a) * d, 0.5 + Math.sin(Math.PI * k) * 0.9, f.z + Math.cos(a) * d, k * 7 + i, a, k * 5, 0.14 * (1 - k * 0.6), 0.5 * (1 - k * 0.6), 0.14 * (1 - k * 0.6)), col('#c8f0ff')); }
+      const m = F.friendly.get(ringGeo(q(Math.max(0, f.r * k - 0.35)), q(f.r * k + 0.05))); m.position.set(f.x, 0.09, f.z); m.material.color.set('#3fc4ff'); m.material.opacity = 0.9 * (1 - k);
+      for (let i = 0; i < 10; i++) { const a = f.a + i / 10 * TAU, d = f.r * (0.2 + 0.8 * k); F.ice.add(trs(f.x + Math.sin(a) * d, 0.5 + Math.sin(Math.PI * k) * 0.9, f.z + Math.cos(a) * d, k * 7 + i, a, k * 5, 0.24 * (1 - k * 0.5), 0.85 * (1 - k * 0.5), 0.24 * (1 - k * 0.5)), col(i % 2 ? '#6fd6ff' : '#f2fcff')); }
     } else if (f.type === 'gulp') { // 兌: the rim rushes in with the crowd
       const r = q(Math.max(0.4, f.r * (1 - k))), m = F.friendly.get(ringGeo(Math.max(0, r - 0.5), r)); m.position.set(f.x, 0.1, f.z);
       m.material.color.set('#f6f4ff'); m.material.opacity = 0.9 * fa;
@@ -677,10 +677,11 @@ function renderWorld() {
   }
   for (const g of state.gems) F.gem.add(trs(g.x, 0.42 + Math.sin(t * 3 + g.x) * 0.08, g.z, 0, t * 2 + g.z, 0, 0.17, 0.26, 0.17), col(g.v >= 10 ? '#e0a8ff' : g.v >= 3 ? '#8fe8ff' : '#fff0a8'));
   for (const q2 of state.pills) F.pill.add(trs(q2.x, 0.5, q2.z, 0, 0, Math.PI / 2, 0.22, 0.2, 0.22), col('#ff6a5a'));
-  for (const k of state.rocks) { // rolling rocks, with a trail of dust
-    const up = 0.55 + 0.7 * Math.sin(Math.PI * Math.min(1, (k.far - k.left) / 2.5)), l = Math.hypot(k.vx, k.vz);
-    F.rock.add(trs(k.x, up, k.z, k.spin, Math.atan2(k.vx, k.vz), 0, 0.5, 0.46, 0.5), col('#a08a6c'));
-    for (let i = 1; i <= 3; i++) F.puff.add(trs(k.x - k.vx / l * i * 0.6, 0.35, k.z - k.vz / l * i * 0.6, 0, 0, 0, 0.26 - i * 0.05, 0.26 - i * 0.05, 0.26 - i * 0.05), col('#e6dcc6'));
+  for (const k of state.rocks) { // a great rock with a gold edge, rolling over a bright track
+    const up = 1.0 + 0.5 * Math.abs(Math.sin((k.far - k.left) * 0.9)), l = Math.hypot(k.vx, k.vz), yaw = Math.atan2(k.vx, k.vz), r = tune.fuseRockR * 0.95, len = Math.min(5, k.far - k.left);
+    F.rock.add(trs(k.x, up, k.z, k.spin, yaw, 0, r, r, r), col('#6b4a2e')); F.rockRim.add(trs(k.x, up, k.z, k.spin, yaw, 0, r * 1.14, r * 1.14, r * 1.14), null);
+    const m = F.friendly.get(G.flat); m.position.set(k.x - k.vx / l * len / 2, 0.08, k.z - k.vz / l * len / 2); m.rotation.y = yaw; m.scale.set(r * 1.5, 1, Math.max(0.1, len)); m.material.color.set('#ffb84a'); m.material.opacity = 0.55;
+    for (let i = 1; i <= 4; i++) F.puff.add(trs(k.x - k.vx / l * i * 0.9 + Math.sin(i * 9 + k.spin) * 0.5, 0.5, k.z - k.vz / l * i * 0.9 + Math.cos(i * 7 + k.spin) * 0.5, 0, 0, 0, 0.5 - i * 0.08, 0.5 - i * 0.08, 0.5 - i * 0.08), col('#d9b98c'));
   }
   for (const d of state.chests) { // the chest: a box, a lid, a gold band, and a beam seen from afar
     const y = 0.42 + Math.abs(Math.sin(t * 3)) * 0.12, a = t * 0.6;
@@ -699,7 +700,8 @@ function renderWorld() {
   for (const e of state.enemies) {
     const top = e.kind === 'boss' ? 4.6 : e.kind === 'elite' ? 2.4 : e.kind === 'charger' ? 1.6 : 1.9;
     if (e.burn > 0) F.flame.add(trs(e.x, top - 0.2 + Math.sin(t * 20 + e.phase) * 0.05, e.z, 0, 0, 0, 0.16, 0.4, 0.16), col('#ff8a30'));
-    if (e.frozen > 0) for (let i = 0; i < 4; i++) { const a = e.phase + i / 4 * TAU; F.ice.add(trs(e.x + Math.sin(a) * e.r, 0.3, e.z + Math.cos(a) * e.r, 0.3 * Math.cos(a), a, -0.3 * Math.sin(a), 0.16, 0.7, 0.16), col('#dff6ff')); }
+    if (e.frozen > 0) { const s = e.r * 1.9; F.iceBox.add(trs(e.x, 0.95, e.z, 0, e.phase, 0, s, 1.35, s), col('#7fdcff')); }
+    if (e.frozen > 0) for (let i = 0; i < 4; i++) { const a = e.phase + i / 4 * TAU; F.ice.add(trs(e.x + Math.sin(a) * e.r, 0.3, e.z + Math.cos(a) * e.r, 0.3 * Math.cos(a), a, -0.3 * Math.sin(a), 0.2, 0.9, 0.2), col('#e8faff')); }
     if (e.slow > 0 && e.slowF > 0) F.ripple.add(trs(e.x, 0.07, e.z, 0, 0, 0, e.r + 0.25, 1, e.r + 0.25), col(TRIGRAMS.kan.hex));
   }
   for (const b of state.bolts) {

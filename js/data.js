@@ -71,9 +71,9 @@ const FUSIONS = {
   mirror: { qian: { what: '劍氣不限穿透人數，命中的敵人結冰 {fuseFreeze} 秒；打倒的敵人碎裂，傷到旁邊的敵人', limit: '菁英只會變慢，守衛不受影響；碎冰不會再引發碎裂' },
     li: { what: '火球炸到的敵人結冰 {fuseFreeze} 秒；打倒的敵人碎裂，傷到旁邊的敵人', limit: '菁英只會變慢，守衛不受影響；碎冰不會再引發碎裂' },
     dui: { what: '水澤消失時，圈內敵人全部結冰 {fuseFreeze} 秒；結冰時被打倒就碎裂，傷到旁邊的敵人', limit: '菁英只會變慢，守衛不受影響；碎冰不會再引發碎裂' } },
-  seal: { qian: { what: '劍氣不限穿透人數；被打倒的敵人化成滾石飛出去，撞傷並推開一路上的敵人', limit: '一顆滾石最多撞 {fuseRockHits} 名；滾石撞倒的不會再變成滾石' },
-    li: { what: '被火球打倒的敵人化成滾石，從爆炸中心向外飛，撞傷並推開一路上的敵人', limit: '一顆滾石最多撞 {fuseRockHits} 名；滾石撞倒的不會再變成滾石' },
-    dui: { what: '水澤消失時炸開，傷害 {%fuseBurst}；被打倒的敵人化成滾石向四面飛，撞傷一路上的敵人', limit: '一顆滾石最多撞 {fuseRockHits} 名；滾石撞倒的不會再變成滾石' } },
+  seal: { qian: { what: '劍氣不限穿透人數；被打倒的敵人化成巨大滾石滾出去，輾過一路上的敵人', limit: '一顆最多輾過 {fuseRockHits} 名；被滾石打倒的不會再變成滾石' },
+    li: { what: '被火球打倒的敵人化成巨大滾石，從爆炸中心向外滾，輾過一路上的敵人', limit: '一顆最多輾過 {fuseRockHits} 名；被滾石打倒的不會再變成滾石' },
+    dui: { what: '水澤消失時炸開，傷害 {%fuseBurst}；八顆巨大滾石向四面滾出，輾過一路上的敵人', limit: '一顆最多輾過 {fuseRockHits} 名；被滾石打倒的不會再變成滾石' } },
 };
 const fusionOf = (art, key) => FUSIONS[art] && FUSIONS[art][key] ? { ...FUSIONS[art][key], art, key, bits: [...TRIGRAMS[key].bits, ...TRIGRAMS[ART_TRI[art]].bits] } : null;
 

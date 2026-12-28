@@ -104,7 +104,8 @@
     baseDmg: R(100, 10, 400, 5),            // B: every ...Coef below multiplies it
     baseCrit: R(0.05, 0, 0.5, 0.01),        // chance on every direct hit
     critMult: R(1.5, 1, 4, 0.1),
-    detectRange: R(9, 4, 24, 0.5),          // m: how far a skill finds a target at level 1; lvArea grows it, to 16 at level 8. The screen shows 16 to each side, 13 up, 8.5 down
+    detectRange: R(9, 4, 24, 0.5),          // m: how far a skill finds a target at level 1
+    lvReach: R(0.08, 0, 0.5, 0.01),         // added to that at levels 2, 4, 6 and 8: 12 m at the last. The screen shows 16 to each side, 13 up, 8.5 down; at 16 all fell out of sight
     dotTick: R(1, 0.2, 2, 0.1),             // s between two ticks of damage over time
     lvDmg: R(0.4, 0, 1, 0.01),              // added to a skill's own damage at levels 2, 4, 6 and 8
     lvArea: R(0.2, 0, 0.5, 0.01),          // added to its radius, length or width at the same levels
@@ -130,8 +131,9 @@
     fuseFreeze: R(0.9, 0, 4, 0.1), fuseFreezeEvery: R(3, 0.5, 20, 0.5), // 古鏡: s an ordinary enemy is frozen, and before it can be again
     fuseShatter: R(0.4, 0, 3, 0.05), fuseShatterR: R(2.2, 0.5, 6, 0.1), // a frozen one, or one the fused skill fells, shatters: share of B, m
     fusePush: R(1.5, 0, 6, 0.1), fusePushEvery: R(2, 0.2, 10, 0.1), // 銅印: m, s before the same enemy again
-    fuseRock: R(0.4, 0, 3, 0.05), fuseRockDist: R(7, 1, 20, 0.5), fuseRockHits: R(4, 1, 20, 1), // 銅印: what the fused skill fells flies off as a rock: share of B, m, enemies one rock strikes
-    fuseRockSpeed: R(15, 3, 40, 1), fuseRockR: R(0.6, 0.2, 2, 0.05), fuseRockMax: R(36, 1, 100, 1), // m/s, m, rocks at once
+    fuseRock: R(0.6, 0, 3, 0.05), fuseRockDist: R(15, 1, 30, 0.5), fuseRockHits: R(14, 1, 20, 1), // 銅印: what the fused skill fells flies off as a rock: share of B, m, enemies one rock strikes
+    fuseRockSpeed: R(12, 3, 40, 1), fuseRockR: R(1.2, 0.2, 2, 0.05), fuseRockMax: R(10, 1, 100, 1), // m/s, m, rocks at once
+    fuseRockEvery: R(0.3, 0, 3, 0.05),      // s between two rocks: few and large are seen, many and small were not (1403 in one run went unnoticed)
     fuseBurst: R(0.8, 0, 4, 0.05), fuseThrow: R(3, 0, 8, 0.1), // 山澤損: as the lake closes, share of B, m thrown out
 
     // ---- 乾 天行 (sword light through a line of enemies)

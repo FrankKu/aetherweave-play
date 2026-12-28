@@ -153,7 +153,7 @@ const PAGES = [
     text(`齊發後要等 ${tune.volleyWait} 秒才能再觸發，不會改變卦技原本的冷卻。任一條爻全亮時，也會免費齊發一次`, x, y + 12, 19, '#c8b8e8', 'left'); } },
   { name: '卦技', subs: TRIGRAM_ORDER.map(k => ({ name: TRIGRAMS[k].ch, tri: k, hex: TRIGRAMS[k].hex })), draw(x, y, w, S) { const k = S.tri, T = TRIGRAMS[k], cd = s => s.replace('{cd}', cdBase(k));
     text(`${T.ch}・${T.skill}`, x, y + 18, 30, T.color, 'left'); text(`象徵${T.img}`, x + 190, y + 20, 18, '#c8c0d8', 'left');
-    y = rows([['效果', fillText(cd(T.what))], ['何時施放', fillText(cd(T.when))], ['限制', fillText(cd(T.limit))], ['升級', `2、4、6、8 級各加傷害 ${Math.round(tune.lvDmg * 100)}%、${AREA_WORD[k] || '範圍'} ${Math.round(tune.lvArea * 100)}%${MORE_WORD[k] ? `；4 級和 8 級各多一發${MORE_WORD[k]}，打不同的敵人` : ''}`]], x, y + 52, w, 19, 8, 110) + 6;
+    y = rows([['效果', fillText(cd(T.what))], ['何時施放', fillText(cd(T.when))], ['限制', fillText(cd(T.limit))], ['升級', `2、4、6、8 級各加傷害 ${Math.round(tune.lvDmg * 100)}%、${AREA_WORD[k] || '範圍'} ${Math.round(tune.lvArea * 100)}%、射程 ${Math.round(tune.lvReach * 100)}%${MORE_WORD[k] ? `；4 級和 8 級各多一發${MORE_WORD[k]}，打不同的敵人` : ''}`]], x, y + 52, w, 19, 8, 110) + 6;
     text('三項強化，3、5、7 級各選一項', x, y + 12, 20, GOLD, 'left'); y += 36;
     for (const b of BRANCHES[k]) { panel(x - 6, y, w + 6, 74, 0.6); text(b.name, x + 10, y + 37, 23, T.color, 'left'); text(fillText(b.what), x + 90, y + 24, 18, PAPER, 'left'); text(`${fillText(b.when)}；${fillText(b.limit)}`, x + 90, y + 52, 16, '#b8b0cc', 'left'); y += 82; } } },
   { name: '融合', draw(x, y, w) { y = para(`卦技練滿 ${tune.fuseLevel} 級後，下次升級固定出現發光的融合卡。道器當上卦、卦技當下卦，合成你的「本命卦」。每局一次，等級、強化與道器都保留。目前乾、離、兌可以融合`, x, y + 14, w - 24, 19, '#d8d0e8', 1.4) + 4;
