@@ -399,7 +399,7 @@ function initRender(hudCanvas) {
   // A slim leg in one piece, ankle to hip, unit height.
   G.leg = new THREE.LatheGeometry([[0.034, 0], [0.036, 0.1], [0.05, 0.3], [0.053, 0.4], [0.049, 0.53], [0.054, 0.62], [0.068, 0.8], [0.08, 1]].map(v => new THREE.Vector2(v[0], v[1])), 12);
   G.capsule = new THREE.CapsuleGeometry(0.5, 1, 4, 10); G.halo = new THREE.TorusGeometry(1, 0.07, 6, 36);
-  G.bow = new THREE.TorusGeometry(1, 0.07, 5, 16, Math.PI);
+  G.bow = new THREE.TorusGeometry(1, 0.07, 5, 16, Math.PI); G.shoe = new THREE.TorusGeometry(1, 0.3, 6, 16, Math.PI);
   G.flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   G.disc = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2);
   G.octa = new THREE.OctahedronGeometry(1, 0);
@@ -572,7 +572,10 @@ function buildEffects() {
   const mix = o => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: o, depthWrite: false });
   const E = R3.fx = {};
   E.sword = new InstPool(G.octa, new THREE.MeshBasicMaterial({ color: 0xffffff }), 120, 3);
-  E.blade = new InstPool(G.blade, mix(0.9), 16, 3);
+  E.blade = new InstPool(G.blade, mix(0.9), 48, 3);
+  const drop = () => new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x303030 });
+  E.chest = new InstPool(G.box, drop(), 12, 3);
+  E.boostSpeed = new InstPool(G.leaf, drop(), 20, 3); E.boostMagnet = new InstPool(G.shoe, drop(), 20, 3); E.boostHaste = new InstPool(G.cone, drop(), 40, 3);
   E.ball = new InstPool(G.sphere, new THREE.MeshBasicMaterial({ color: 0xffffff }), 40, 3);
   E.gem = new InstPool(G.octa, new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x303020 }), 500, 2);
   E.pill = new InstPool(G.capsule, new THREE.MeshLambertMaterial({ color: 0xffffff }), 20, 2);

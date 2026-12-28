@@ -18,10 +18,12 @@ const br = (id) => state.skills.some(s => s.br[id]);
 
 // ---- New run / new stage ------------------------------------------------------------------
 function newRun(firstKey, artKey) {
-  state.stage = 0; state.hex = [1, 1, 1, 1, 1, 1]; state.path = [];
+  state.stage = 0; state.hex = [1, 1, 1, 1, 1, 1]; state.path = []; state.restLine = -1; state.flippedAt = [0, 0, 0, 0, 0, 0];
   state.skills = [{ key: firstKey, lv: 1, cd: 0.6, br: {} }];
   state.level = 1; state.xp = 0; state.need = xpNeed(1); state.pending = 0;
-  state.kills = 0; state.totalTime = 0;
+  state.kills = 0; state.totalTime = 0; state.combo = 0; state.comboAt = -9; state.comboBest = 0;
+  state.shake = 0; state.stop = 0; state.stopAt = -9; state.chestReady = 0; state.chestsOpened = 0;
+  state.boosts = { speed: 0, magnet: 0, haste: 0 }; state.castWait = 0;
   state.art = { key: artKey, t: 0, wait: 0, held: false, x: 0, z: 0 }; state.volleyN = 0; state.volleySeen = false;
   state.player = { x: 0, z: 5, px: 0, pz: 5, face: Math.PI, hp: tune.playerHp, maxHp: tune.playerHp, shield: 0,
     inv: 0, hurt: 0, dash: 0, dx: 0, dz: 0, charges: tune.dodgeCharges, rech: 0, moveT: 0, stopT: 0, fast: false,
@@ -33,13 +35,13 @@ function xpNeed(L) { return Math.round(tune.xpBase + tune.xpLin * (L - 1) + tune
 function startStage(n) {
   state.stage = n; state.world = worldFor(state.hex); state.law = state.world.law;
   state.stageT = 0; state.phase = 'horde'; state.clearT = 0;
-  state.enemies = []; state.shots = []; state.balls = []; state.bolts = []; state.gems = []; state.pills = [];
+  state.enemies = []; state.shots = []; state.balls = []; state.bolts = []; state.gems = []; state.pills = []; state.drops = []; state.chests = [];
   state.fx = []; state.pools = []; state.gusts = []; state.ridge = null; state.queue = []; state.deaths = []; state.nums = []; state.pops = []; state.hazards = []; state.toasts = []; state.banner = 0;
   state.spawn = { chaser: 0.5, charger: 0, archer: 0, elite: false, boss: false, minion: 0, minionA: 0 };
   state.shadowA0 = rng() * TAU; state.bossId = -1;
-  state.rec = { kills: 0, closeKills: 0, burstKills: 0, dodgedCharges: 0, dodges: 0, volleys: 0, volleyHits: 0, dmgDot: 0, dmgTotal: 0, dmgTaken: 0, time: 0,
-    byKind: { chaser: 0, charger: 0, archer: 0, elite: 0, boss: 0 }, archerBy: { direct: 0, proc: 0, dot: 0 } };
-  state.killTimes = []; state.linkSeen = state.linkSeen || {}; state.linkLast = {};
+  state.rec = { kills: 0, dmgTaken: 0, time: 0, spawn30: 0, kill30: 0, killAll: 0, killNear: 0, xpDropped: 0, xpPicked: 0,
+    dodges: 0, volleys: 0, volleyHits: 0, bossAt: 0, bossTime: 0 };
+  state.linkSeen = state.linkSeen || {}; state.linkLast = {};
   const p = state.player;
   if (n > 1) { p.hp = Math.min(p.maxHp, p.hp + p.maxHp * tune.clearHeal); p.x = 0; p.z = 5; p.px = 0; p.pz = 5; }
   p.charges = dodgeMax(); p.inv = 0; p.dash = 0;
@@ -47,7 +49,7 @@ function startStage(n) {
   state.wind = { t: tune.windEvery * 0.6, on: 0, dir: 0, warn: 0 };
   state.clouds = [];
   if (state.law === 'cloud') for (let i = 0; i < 3; i++) state.clouds.push({ x: (rng() - 0.5) * 30, z: (rng() - 0.5) * 30, vx: (rng() - 0.5) * 2.4, vz: (rng() - 0.5) * 2.4, r: 5 });
-  if (state.law === 'plenty') for (let i = 0; i < 30; i++) { const a = i / 30 * TAU; state.gems.push({ x: Math.sin(a) * 11, z: Math.cos(a) * 11, v: 1, fly: 0 }); }
+  if (state.law === 'plenty') for (let i = 0; i < 30; i++) { const a = i / 30 * TAU; state.gems.push({ x: Math.sin(a) * 11, z: Math.cos(a) * 11, v: 1, fly: 0, counts: true }); state.rec.xpDropped += 30; }
   state.radius = ARENA.outer;
   applyWorldLook(state.world);
   events.push({ type: 'stage', stage: n, world: state.world.name });
@@ -146,6 +148,16 @@ function nearest(x, z, range, skip) {
   return best;
 }
 
+function target(x, z, range, skip) { // whom a skill aims at: the nearest, an elite or the guardian counted nearer than it is
+  let best = null, bd = 1e9;
+  for (const e of state.enemies) {
+    if (e.dead || (skip && skip.includes(e))) continue;
+    const d = Math.sqrt(dist2(x, z, e.x, e.z)); if (d >= range) continue;
+    const k = d - (passesRidge(e) ? tune.bigNear : 0); if (k < bd) { bd = k; best = e; }
+  }
+  return best;
+}
+
 // ---- Enemies ------------------------------------------------------------------------------
 let nextId = 1;
 function hpScale() { return (1 + tune.hpRamp * clamp(state.stageT / tune.stageTime, 0, 1)) * (state.stage > 1 ? tune.stage2Hp : 1); }
@@ -167,6 +179,8 @@ function spawnEnemy(kind, a, rOff = 0) {
     burn: 0, burnDps: 0, burnNext: 0, slow: 0, slowF: 0, slowA: 0, xunCd: 0, pack: 1, held: false, pool: null, yank: 0,
     crowd: false, dirX: 0, dirZ: 0, left: 0, credit: false, hitP: false, hz: null, combo: 0,
     atk: 0, waves: 0, waveT: 0, phase: rng() * TAU, dead: false };
+  e.counts = state.phase === 'horde'; // not the guardian nor what he calls: those never end
+  if (e.counts && state.stageT < 30) state.rec.spawn30++;
   state.enemies.push(e);
   return e;
 }
@@ -191,27 +205,27 @@ function spawner(dt) {
     }
     const chargeFrom = state.law === 'marsh' ? 15 : tune.phase2At;
     if (t >= chargeFrom) {
-      S.charger -= dt * rate * (state.law === 'marsh' ? 1.4 : 1);
+      S.charger -= dt * rate * tune.heavyShare * (state.law === 'marsh' ? 1.4 : 1);
       if (S.charger <= 0 && alive < tune.enemyCap) {
         S.charger += tune.chargerEvery * (1 - 0.45 * clamp((t - chargeFrom) / (tune.stageTime - chargeFrom), 0, 1));
         spawnEnemy('charger', pick());
       }
     }
     if (t >= tune.archerAt) {
-      S.archer -= dt * rate;
+      S.archer -= dt * rate * tune.heavyShare;
       if (S.archer <= 0 && alive < tune.enemyCap) { S.archer += tune.archerEvery; spawnEnemy('archer', pick()); }
     }
     if (!S.elite && t >= tune.eliteAt) { S.elite = true; spawnEnemy('elite', pick()); toast('菁英 犀王 從日影中走出', 'warn'); }
     if (t >= tune.stageTime) {
       state.phase = 'boss';
-      const b = spawnEnemy('boss', shadowAngle(), 2); state.bossId = b.id; b.st = 2.0; b.mode = 'enter';
+      const b = spawnEnemy('boss', shadowAngle(), 2); state.bossId = b.id; state.rec.bossAt = t; b.st = 2.0; b.mode = 'enter';
       toast('守衛 巡天者 登場', 'warn'); sfx('boss');
       events.push({ type: 'boss' });
     }
   } else if (state.phase === 'boss') {
-    S.minion -= dt * tune.spawnSpeed;
+    S.minion -= dt * tune.spawnSpeed * tune.heavyShare;
     if (S.minion <= 0 && alive < 60) { S.minion += tune.bossMinionEvery; const a = pick(); spawnEnemy('chaser', a); spawnEnemy('chaser', a + 0.08); }
-    S.minionA -= dt * tune.spawnSpeed;
+    S.minionA -= dt * tune.spawnSpeed * tune.heavyShare;
     if (S.minionA <= 0 && alive < 60) { S.minionA += 12; spawnEnemy('archer', pick()); }
   }
 }
@@ -275,7 +289,7 @@ function updateEnemy(e, dt) {
       }
       if (pushOffRidge(e) || e.left <= 0 || Math.hypot(e.x, e.z) > state.radius - 0.5) {
         if (e.hz) { state.hazards.splice(state.hazards.indexOf(e.hz), 1); e.hz = null; }
-        if (e.credit && !e.hitP) { state.rec.dodgedCharges++; toast('閃過衝鋒', 'good'); events.push({ type: 'dodgedCharge' }); }
+        if (e.credit && !e.hitP) { toast('閃過衝鋒', 'good'); events.push({ type: 'dodgedCharge' }); }
         if (k === 'elite' && e.combo === 0) { e.combo = 1; e.mode = 'move'; e.st = 0.35; }
         else { e.combo = 0; e.mode = 'rest'; e.st = tune.chargeRest; }
       }
@@ -342,7 +356,7 @@ function updateBoss(e, dt, dx, dz, d) {
     }
     if (e.left <= 0 || Math.hypot(e.x, e.z) > state.radius - 1) {
       removeHz(e);
-      if (e.credit && !e.hitP) { state.rec.dodgedCharges++; toast('閃過巡天者的衝鋒', 'good'); }
+      if (e.credit && !e.hitP) { toast('閃過巡天者的衝鋒', 'good'); }
       e.mode = 'move'; e.st = tune.bossRest;
     }
   } else if (e.mode === 'bfan') {
@@ -367,6 +381,20 @@ function updateBoss(e, dt, dx, dz, d) {
 }
 function removeHz(e) { if (e.hz) { const i = state.hazards.indexOf(e.hz); if (i >= 0) state.hazards.splice(i, 1); e.hz = null; } }
 
+// ---- Weight: the camera shakes, the game holds still a moment. Neither changes a rule.
+function shake(a) { state.shake = Math.max(state.shake, a); }
+function hold(sec, small) {
+  if (small && state.totalTime - state.stopAt < tune.stopEvery) return;
+  state.stop = Math.max(state.stop, sec); state.stopAt = state.totalTime;
+}
+const COMBO_MARKS = [50, 100, 200, 300, 500, 800, 1200];
+function countCombo(n) { // n fell in this instant
+  if (state.totalTime - state.comboAt > tune.comboGap) state.combo = 0;
+  const was = state.combo; state.combo += n; state.comboAt = state.totalTime; state.comboBest = Math.max(state.comboBest, state.combo);
+  const m = COMBO_MARKS.find(x => was < x && state.combo >= x);
+  if (m) { toast(`連殺 ${m}！`, 'link', 1.6); sfx('combo'); }
+}
+
 // ---- Damage -------------------------------------------------------------------------------
 function link(name, text) { // two trigrams worked together (through a branch, or 兌's pool): say so, first time large, then now and again
   const now = state.totalTime;
@@ -382,7 +410,6 @@ function damage(e, amt, o) {
   if (v && !v.hit) { v.hit = true; state.rec.volleyHits++; } // a volley that met an enemy, counted once
   const direct = !o.proc && !o.dot, crit = direct && (o.crit || rng() < critChance());
   const a = amt * (e.crowd ? 1 + tune.crowdVuln : 1) * (crit ? tune.critMult : 1);
-  state.rec.dmgTotal += a; if (o.dot) state.rec.dmgDot += a;
   e.hp -= a; e.flash = Math.min(1, e.flash + (o.dot ? 0.25 : 0.8));
   if (!o.dot) { // a number for every blow; past the limit the oldest goes first
     state.nums.push({ x: e.x, z: e.z, side: ((e.id * 7) % 5 - 2) * 0.18, v: Math.round(a), crit, t: 0, dur: crit ? 0.7 : 0.45 });
@@ -437,33 +464,43 @@ function heal(v) { // what is over the maximum becomes a shield with 承載
   if (v > used && br('kun_shield')) p.shield = Math.min(shieldCap(), p.shield + v - used);
 }
 const shieldCap = () => state.player.maxHp * tune.kunShieldCap;
-function resolveDeaths() { for (const d of state.deaths.splice(0)) kill(d.e, d.o); }
+function resolveDeaths() {
+  const all = state.deaths.splice(0); if (!all.length) return;
+  countCombo(all.length);
+  for (const d of all) kill(d.e, d.o);
+  if (all.length >= tune.manyKills) { hold(tune.stopMany, true); shake(0.14); }
+}
 function kill(e, o) {
   const p = state.player, R = state.rec;
-  R.kills++; state.kills++; R.byKind[e.kind]++;
+  R.kills++; state.kills++;
   state.pops.push({ x: e.x, z: e.z, r: e.r, kind: e.kind, a: e.phase, t: 0, dur: 0.4 });
-  if (dist2(e.x, e.z, p.x, p.z) < 2.6 * 2.6) R.closeKills++;
-  const now = state.totalTime; state.killTimes.push(now);
-  while (state.killTimes.length && now - state.killTimes[0] > 0.6) state.killTimes.shift();
-  if (state.killTimes.length >= 4) R.burstKills += state.killTimes.length === 4 ? 4 : 1;
-  if (e.kind === 'archer') R.archerBy[o.dot ? 'dot' : o.proc ? 'proc' : 'direct']++;
+  if (e.counts) { R.killAll++; if (state.stageT < 30) R.kill30++; if (dist2(e.x, e.z, p.x, p.z) < tune.yao3Near * tune.yao3Near) R.killNear++; }
   state.score += e.xp;
   let v = e.xp * (state.law === 'plenty' ? tune.plentyXp : 1);
   if (state.stage === 1 && state.stageT < 30) v = Math.max(v, tune.firstXp);
   if (e.kind === 'boss' || e.kind === 'elite') {
-    for (let i = 0; i < 10; i++) state.gems.push({ x: e.x + (rng() - 0.5) * 3, z: e.z + (rng() - 0.5) * 3, v: v / 10, fly: 0 });
-  } else state.gems.push({ x: e.x, z: e.z, v, fly: 0 });
+    for (let i = 0; i < 10; i++) state.gems.push({ x: e.x + (rng() - 0.5) * 3, z: e.z + (rng() - 0.5) * 3, v: v / 10, fly: 0, counts: e.counts });
+  } else state.gems.push({ x: e.x, z: e.z, v, fly: 0, counts: e.counts });
+  if (e.counts) R.xpDropped += v;
   if (rng() < tune.pillChance) state.pills.push({ x: e.x + 0.3, z: e.z });
-  if (e.kind === 'boss') { state.phase = 'clear'; state.clearT = 0; state.hazards = []; sfx('clear'); events.push({ type: 'bossDown' }); }
+  if (e.kind === 'elite' || rng() < tune.boostChance) dropBoost(e);
+  if (e.kind === 'elite') { state.chests.push({ x: e.x, z: e.z, fly: 0 }); hold(tune.stopElite); shake(0.45); sfx('blast'); toast('犀王倒下，留下一只寶箱', 'link', 2.6); }
+  if (e.kind === 'boss') { hold(tune.stopBoss); shake(0.8); R.bossTime = state.stageT - R.bossAt; state.phase = 'clear'; state.clearT = 0; state.hazards = []; sfx('clear'); events.push({ type: 'bossDown' }); }
   sfx('kill');
 }
+
+function dropBoost(e) { // a kind not yet full, and not already lying there enough to fill it
+  const kinds = BOOST_ORDER.filter(k => state.boosts[k] + state.drops.filter(d => d.kind === k).length < tune.boostMax);
+  if (kinds.length) state.drops.push({ kind: kinds[Math.floor(rng() * kinds.length)], x: e.x - 0.3, z: e.z, fly: 0 });
+}
+const boost = k => state.boosts[k] * tune[BOOSTS[k].per]; // what the run's drops of this kind add up to
 
 function hurt(amt, src) {
   const p = state.player;
   if (p.inv > 0 || p.hurt > 0 || state.phase === 'clear') return false;
   let a = amt;
   if (p.shield > 0) { const s = Math.min(p.shield, a); p.shield -= s; a -= s; }
-  p.hp -= a; state.rec.dmgTaken += amt; p.hurt = tune.hurtInvuln; state.hurtFlash = 1;
+  p.hp -= a; state.rec.dmgTaken += amt; p.hurt = tune.hurtInvuln; state.hurtFlash = 1; shake(0.22);
   sfx('hurt'); events.push({ type: 'hurt', amt, src });
   if (p.hp <= 0) { p.hp = 0; state.dead = true; }
   return true;
@@ -477,12 +514,23 @@ function tryDodge(mx, mz) {
   let dx = mx, dz = mz;
   if (!dx && !dz) { dx = Math.sin(p.face); dz = Math.cos(p.face); }
   const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-  p.charges--; p.dash = tune.dodgeTime; p.inv = tune.dodgeInvuln; p.dx = dx; p.dz = dz; p.dodgeN++; p.dodgeOk = false;
+  p.charges--; p.dash = tune.dodgeTime; p.inv = tune.dodgeInvuln; p.dx = dx; p.dz = dz; p.dodgeN++; p.dodgeOk = false; p.lanes = dangerLanes();
   sfx('dodge'); events.push({ type: 'dodge' });
   if (br('xun_gust')) state.gusts.push({ x: p.x, z: p.z, r: tune.xunGustRadius, t: 0, dur: tune.xunGustTime, next: tune.dotTick });
 }
+// The red lanes of charges about to start, or under way toward you, that you stand in.
+function dangerLanes() {
+  const p = state.player;
+  return state.enemies.filter(e => !e.dead && e.hz && e.hz.kind === 'charge' && inLane(e, p.x, p.z)
+    && (e.mode === 'charge' || e.mode === 'bcharge' || e.st <= tune.dodgeLane)).map(e => ({ e, hz: e.hz }));
+}
+function inLane(e, x, z) { // on the part of the lane the charger has yet to cross
+  const h = e.hz, rx = x - h.x, rz = z - h.z, u = rx * h.dx + rz * h.dz, done = (e.x - h.x) * h.dx + (e.z - h.z) * h.dz;
+  return u > done - e.r && u < h.drawLen && Math.abs(-rx * h.dz + rz * h.dx) < h.drawW / 2;
+}
 // A successful dodge (GDD ch.02): while invulnerable you met an attack that would have hit: a charge,
-// an arrow, the fan of arrows or a shock ring. Never a body, never an empty dash. Once a dash.
+// an arrow, the fan of arrows or a shock ring; or you dashed clear of a charge's red lane just before
+// it came. Never a body, never an empty dash. Once a dash.
 function dodgeSuccess() {
   const p = state.player;
   if (p.dodgeOk) return;
@@ -512,14 +560,14 @@ function updateArtifact(dt) {
 function fireVolley() { // a normal cast of each skill, its own cooldown left alone; false: no target at all
   const a = state.art, v = { hit: false }; let n = 0;
   curVolley = v;
-  for (const s of state.skills) if (s.key === 'xun' ? sweepXun(s) : CASTS[s.key](s)) { n++; s.volleyAt = state.t; }
+  for (const s of state.skills) if ((s.key === 'xun' && sweepXun(s)) | CASTS[s.key](s)) { n++; s.volleyAt = state.t; }
   curVolley = null;
   if (!n) return false;
   a.held = false; a.t = 0; a.wait = tune.volleyWait;
   state.volleyN++; state.rec.volleys++;
   state.fx.push({ type: 'volley', x: state.player.x, z: state.player.z, r: 2.6, t: 0, dur: 0.4 });
   if (!state.volleySeen) { state.volleySeen = true; toast(`${ARTIFACTS[a.key].name}：所有卦技齊發`, 'link', 3.2); }
-  sfx('volley'); events.push({ type: 'volley', n });
+  sfx('volley'); shake(0.1); events.push({ type: 'volley', n });
   return true;
 }
 function sweepXun(s) { // 巽: the blades sweep out once over all they can reach, whatever the gap between touches
@@ -536,12 +584,13 @@ const lvArea = s => 1 + tune.lvArea * Math.floor(s.lv / 2); // and its reach: a 
 const worldDmg = () => state.law === 'cloud' ? tune.cloudDmgMult : 1;
 // A share of the base damage. With a skill, its level counts; without (a branch's added hit), not.
 const pct = (coef, s) => tune.baseDmg * coef * (s ? lvMul(s) : 1) * worldDmg();
-const cdOf = key => tune[key + 'Cd'] * (state.law === 'cloud' ? tune.cloudCdMult : 1);
+const attackSpeed = () => tune.castRate + tune.lvHaste * (state.level - 1) + boost('haste');
+const cdOf = key => tune[(key === 'xun' ? 'xunFly' : key) + 'Cd'] * (state.law === 'cloud' ? tune.cloudCdMult : 1) / attackSpeed();
 const anyWithin = r => { const p = state.player; let y = false; near(p.x, p.z, r, () => { y = true; }); return y; };
 const qianSureNext = s => ((s.casts || 0) + 1) % tune.qianSureEvery === 0;
 
 function castQian(s) {
-  const p = state.player, t = nearest(p.x, p.z, tune.qianRange);
+  const p = state.player, t = target(p.x, p.z, tune.qianRange);
   if (!t) return false;
   const crit = qianSureNext(s), base = Math.atan2(t.x - p.x, t.z - p.z);
   s.casts = (s.casts || 0) + 1;
@@ -559,8 +608,16 @@ function castKan(s) {
   if (br('kan_echo')) state.fx.push({ ...ring, hit: [], dmg: ring.dmg * tune.kanEchoMult, proc: true, delay: tune.kanEchoDelay });
   sfx('tide'); return true;
 }
+function castXun(s) { // the blade that flies: at an enemy the circle does not reach
+  const p = state.player, r = bladeRadius() + tune.xunHitR * lvArea(s), inside = state.enemies.filter(e => dist2(p.x, p.z, e.x, e.z) < (r + e.r) * (r + e.r));
+  const t = target(p.x, p.z, tune.xunFlyRange, inside); if (!t) return false;
+  const a = Math.atan2(t.x - p.x, t.z - p.z);
+  state.shots.push({ src: 'xun', x: p.x, z: p.z, vx: Math.sin(a) * tune.xunFlySpeed, vz: Math.cos(a) * tune.xunFlySpeed, life: tune.xunFlyRange / tune.xunFlySpeed,
+    dmg: pct(tune.xunFlyCoef, s), wide: lvArea(s), pierce: tune.xunFlyPierce, hit: [], volley: curVolley });
+  sfx('sword'); return true;
+}
 function castGen(s) {
-  const p = state.player, t = nearest(p.x, p.z, tune.detectRange);
+  const p = state.player, t = target(p.x, p.z, tune.detectRange);
   if (!t) return false;
   const l = Math.hypot(t.x - p.x, t.z - p.z) || 1, ux = -(t.z - p.z) / l, uz = (t.x - p.x) / l; // across the way to you
   const g = { x: t.x, z: t.z, ux, uz, len: tune.genLen * (br('gen_long') ? 1 + tune.genLenUp : 1) * lvArea(s), wide: tune.genWide, t: 0, dur: tune.genTime, returned: false };
@@ -580,19 +637,19 @@ function endRidge() {
   state.queue.push(() => near(g.x, g.z, g.len / 2 + tune.genBurstR + 1, e => { if (ridgeDist(g, e.x, e.z) <= tune.genBurstR + e.r) damage(e, pct(tune.genBurstCoef), { src: 'gen', proc: true }); }));
 }
 function castKun(s) {
-  const p = state.player, r = tune.kunRadius * lvArea(s), hits = []; near(p.x, p.z, r, e => hits.push(e));
-  if (!hits.length) return false;
+  const p = state.player, t = target(p.x, p.z, tune.detectRange); if (!t) return false;
+  const r = tune.kunRadius * lvArea(s), hits = []; near(t.x, t.z, r, e => hits.push(e)); // under them, so it reaches as far as you see
   for (const e of hits) damage(e, pct(tune.kunCoef, s), { src: 'kun' });
   s.count = (s.count || 0) + Math.min(hits.length, tune.kunHealCap);
   while (s.count >= tune.kunHealHits) { s.count -= tune.kunHealHits; heal(p.maxHp * (br('kun_heal') ? tune.kunHealUp : tune.kunHeal)); }
-  state.fx.push({ type: 'quake', x: p.x, z: p.z, r, t: 0, dur: 0.45 });
+  state.fx.push({ type: 'quake', x: t.x, z: t.z, r, t: 0, dur: 0.45 });
   sfx('earth'); return true;
 }
 const WINDING = ['wind', 'aim', 'bwind', 'bfan', 'bwave'];
 function castZhen(s) {
   const p = state.player, R = tune.detectRange;
   const calm = state.enemies.filter(e => !(WINDING.includes(e.mode) && e.st > 0));
-  const t = nearest(p.x, p.z, R, calm) || nearest(p.x, p.z, R);
+  const t = target(p.x, p.z, R, calm) || target(p.x, p.z, R);
   if (!t) return false;
   state.fx.push({ type: 'zmark', x: t.x, z: t.z, r: tune.zhenRadius * lvArea(s), t: 0, dur: tune.zhenWarn, volley: curVolley });
   return true;
@@ -618,7 +675,7 @@ function bolt(x, z, r) { // the look of one lightning bolt
   state.fx.push({ type: 'bolt', x, z, r, t: 0, dur: 0.28, pts }); sfx('thunder');
 }
 function castLi(s) {
-  const p = state.player, t = nearest(p.x, p.z, tune.liRange);
+  const p = state.player, t = target(p.x, p.z, tune.liRange);
   if (!t) return false;
   const l = Math.hypot(t.x - p.x, t.z - p.z) || 1;
   state.balls.push({ x: p.x, z: p.z, vx: (t.x - p.x) / l * tune.liSpeed, vz: (t.z - p.z) / l * tune.liSpeed, left: tune.liRange, r: (br('li_big') ? tune.liRadiusUp : tune.liRadius) * lvArea(s), dmg: pct(tune.liCoef, s), volley: curVolley });
@@ -629,8 +686,8 @@ function castDui(s) {
   for (const e of state.enemies) if (!e.dead && dist2(p.x, p.z, e.x, e.z) < tune.detectRange * tune.detectRange) cands.push(e);
   if (!cands.length) return false;
   let at = null, best = 0;
-  for (const c of cands) { let n = 0; near(c.x, c.z, r, () => n++); if (n > best) { best = n; at = c; } }
-  let x = 0, z = 0; const hits = []; near(at.x, at.z, r, e => { x += e.x / best; z += e.z / best; }); // the middle of that crowd, not one of its members
+  for (const c of cands) { let n = 0; near(c.x, c.z, r, e => { n += passesRidge(e) ? tune.duiBig : 1; }); if (n > best) { best = n; at = c; } }
+  let x = 0, z = 0; const hits = []; near(at.x, at.z, r, e => { const k = (passesRidge(e) ? tune.duiBig : 1) / best; x += e.x * k; z += e.z * k; }); // the middle of that crowd, not one of its members
   { // never at your feet: round you on all sides, the crowd would be snatched onto you
     let dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);
     if (d < tune.duiKeep) { if (d < 0.5) { dx = at.x - p.x; dz = at.z - p.z; d = Math.hypot(dx, dz) || 1; } x = p.x + dx / d * tune.duiKeep; z = p.z + dz / d * tune.duiKeep; }
@@ -641,16 +698,16 @@ function castDui(s) {
   state.pools.push({ x, z, r, t: 0, dur: tune.duiTime + (br('dui_long') ? tune.duiTimeUp : 0), next: tune.dotTick, dmg: pct(tune.duiTickCoef, s) });
   sfx('dui'); return true;
 }
-const CASTS = { qian: castQian, kan: castKan, gen: castGen, kun: castKun, zhen: castZhen, li: castLi, dui: castDui };
+const CASTS = { xun: castXun, qian: castQian, kan: castKan, gen: castGen, kun: castKun, zhen: castZhen, li: castLi, dui: castDui };
 
 const bladeRadius = () => tune.xunRadius * (br('xun_more') ? 1 + tune.xunMoreRadius : 1) * lvArea(skill('xun'));
 function updateSkills(dt) {
   const p = state.player;
   p.critBolt = Math.max(0, p.critBolt - dt);
-  for (const s of state.skills) {
-    if (s.key === 'xun') continue;
-    s.cdMax = cdOf(s.key); s.cd = Math.max(0, Math.min(s.cd, s.cdMax) - dt); // min: a cooldown tuned down counts at once
-    if (s.cd <= 0 && p.dash <= 0 && CASTS[s.key](s)) s.cd = s.cdMax; // no target, or in a dash: it stays ready
+  state.castWait = Math.max(0, state.castWait - dt);
+  for (const s of [...state.skills].sort((a, b) => a.cd - b.cd)) { // the one ready longest goes first
+    s.cdMax = cdOf(s.key); s.cd = Math.max(-1, Math.min(s.cd, s.cdMax) - dt); // min: a cooldown tuned down counts at once
+    if (s.cd <= 0 && p.dash <= 0 && state.castWait <= 0 && CASTS[s.key](s)) { s.cd = Math.max(0, s.cdMax + Math.max(s.cd, -tune.castSpace * 3)); state.castWait = tune.castSpace; } // no target, or in a dash: it stays ready
   }
   // 巽's blades.
   const xs = skill('xun');
@@ -674,10 +731,10 @@ function updateEffects(dt) {
   // Swords.
   for (const s of state.shots) {
     s.x += s.vx * dt; s.z += s.vz * dt; s.life -= dt;
-    near(s.x, s.z, tune.qianHitR * s.wide, e => {
+    near(s.x, s.z, (s.src === 'xun' ? tune.xunHitR : tune.qianHitR) * s.wide, e => {
       if (s.hit.length >= s.pierce || s.hit.includes(e.id)) return;
       s.hit.push(e.id);
-      damage(e, s.dmg, { src: 'qian', crit: s.crit, volley: s.volley });
+      damage(e, s.dmg, { src: s.src || 'qian', crit: s.crit, volley: s.volley });
     });
     if (s.hit.length >= s.pierce) s.life = 0;
   }
@@ -738,12 +795,12 @@ function updateEffects(dt) {
   }
   state.hazards = state.hazards.filter(h => h.type !== 'wave' || h.r < h.max);
   // Gems and pills.
-  const mag = tune.magnetRadius;
+  const mag = Math.max(tune.magnetRadius * (1 + boost('magnet')), state.stage === 1 && state.stageT < 30 ? tune.firstMagnet : 0);
   for (const g of state.gems) {
     const d = Math.hypot(p.x - g.x, p.z - g.z);
     if (d < mag || state.phase === 'clear') g.fly = 1;
     if (g.fly) { const s = Math.min(d, (tune.magnetSpeed + (state.phase === 'clear' ? 20 : 0)) * dt); g.x += (p.x - g.x) / (d || 1) * s; g.z += (p.z - g.z) / (d || 1) * s; }
-    if (d < tune.pickupRadius) { g.taken = true; gainXp(g.v); }
+    if (d < tune.pickupRadius) { g.taken = true; gainXp(g.v); if (g.counts && state.phase !== 'clear') state.rec.xpPicked += g.v; }
   }
   state.gems = state.gems.filter(g => !g.taken);
   if (state.gems.length > 450) { const extra = state.gems.splice(0, state.gems.length - 450); for (const g of extra) gainXp(g.v); }
@@ -754,6 +811,22 @@ function updateEffects(dt) {
     if (d < tune.pickupRadius) { q.taken = true; heal(p.maxHp * tune.pillHeal); toast(p.hp >= p.maxHp ? '回復丹：生命補滿' : '回復丹：回復生命', 'good'); sfx('pill'); }
   }
   state.pills = state.pills.filter(q => !q.taken);
+  for (const q of state.drops) {
+    const d = Math.hypot(p.x - q.x, p.z - q.z);
+    if (d < mag || state.phase === 'clear') q.fly = 1;
+    if (q.fly) { const s = Math.min(d, (tune.magnetSpeed + (state.phase === 'clear' ? 20 : 0)) * dt); q.x += (p.x - q.x) / (d || 1) * s; q.z += (p.z - q.z) / (d || 1) * s; }
+    if (d < tune.pickupRadius) {
+      q.taken = true; state.boosts[q.kind]++; const B = BOOSTS[q.kind];
+      toast(`${B.name}：${B.word} +${Math.round(tune[B.per] * 100)}%（共 +${Math.round(boost(q.kind) * 100)}%）`, 'good', 2.6); sfx('boost'); events.push({ type: 'boost', kind: q.kind });
+    }
+  }
+  state.drops = state.drops.filter(q => !q.taken);
+  for (const q of state.chests) { // it opens when you reach it; what is left at the end of a stage comes to you
+    const d = Math.hypot(p.x - q.x, p.z - q.z);
+    if (state.phase === 'clear' && d > 0) { const s = Math.min(d, 34 * dt); q.x += (p.x - q.x) / d * s; q.z += (p.z - q.z) / d * s; }
+    if (d < 1.4) { q.taken = true; state.chestReady++; }
+  }
+  state.chests = state.chests.filter(q => !q.taken);
 }
 // Damage over time: fire, 兌's pools, 巽's whirlwinds. It ticks once every dotTick; a tick that falls
 // on the last moment still counts. EPS takes up the rounding of adding steps.
@@ -774,7 +847,7 @@ function updateDots(dt) {
   state.gusts = state.gusts.filter(b => field(b, pct(tune.xunGustCoef) * tune.dotTick, 'xun'));
 }
 function gainXp(v) {
-  state.xp += v;
+  state.xp += v; state.xpAt = state.t;
   while (state.xp >= state.need) { state.xp -= state.need; state.level++; state.need = xpNeed(state.level); state.pending++; sfx('level'); }
 }
 
@@ -817,12 +890,16 @@ function updatePlayer(dt, mx, mz) {
   if (p.dash > 0) {
     const v = tune.dodgeDist / tune.dodgeTime;
     p.x += p.dx * v * dt; p.z += p.dz * v * dt; p.dash -= dt;
-    if (p.dash <= 0) p.dash = -0.0001;
+    if (p.dash <= 0) {
+      p.dash = -0.0001;
+      for (const { e, hz } of p.lanes || []) if (!e.dead && e.hz === hz && !e.hitP && !inLane(e, p.x, p.z)) { e.credit = true; dodgeSuccess(); }
+      p.lanes = null;
+    }
   } else {
     if (p.dash < 0) p.dash -= dt;
     if (moving) {
       const l = Math.max(1, Math.hypot(mx, mz));
-      const spd = tune.moveSpeed * (lawOn ? 1 + tune.lawMoveBonus : 1) * groundSlow(p.x, p.z);
+      const spd = tune.moveSpeed * (1 + boost('speed')) * (lawOn ? 1 + tune.lawMoveBonus : 1) * groundSlow(p.x, p.z);
       p.x += mx / l * spd * dt; p.z += mz / l * spd * dt;
       p.face = Math.atan2(mx, mz);
     }
@@ -836,7 +913,7 @@ function simStep(dt, mx, mz, dodge) {
   state.t += dt; state.totalTime += dt;
   state.hurtFlash = Math.max(0, (state.hurtFlash || 0) - dt * 3);
   state.dodgeFlash = Math.max(0, (state.dodgeFlash || 0) - dt * 4);
-  state.banner += dt;
+  state.banner += dt; state.shake = Math.max(0, state.shake - state.shake * 9 * dt - 0.02 * dt);
   if (state.phase !== 'clear') { state.stageT += dt; state.rec.time += dt; }
   for (const t of state.toasts) t.t += dt;
   state.toasts = state.toasts.filter(t => t.t < t.dur);
@@ -875,21 +952,30 @@ function toast(text, kind = 'info', dur = 2.2) {
 }
 
 // ---- Change-line: read the record, flip one line ------------------------------------------
+// Brightness of the six lines now. The line that flipped last stage rests. The guardian's line lights
+// when he appears and dims as time goes by.
+function yaoRows() {
+  const R = state.rec, live = { ...R, bossTime: R.bossTime || (state.phase === 'boss' ? Math.max(0.01, state.stageT - R.bossAt) : 0) };
+  return YAO_RECORD.map((y, line) => { const v = y.value(live), rest = line === state.restLine; return { line, label: y.label, v, rest, score: rest ? 0 : y.score(v) }; });
+}
+function brightest(rows) { // equal: the line longest unturned, then the lower one
+  let best = null;
+  for (const r of rows) {
+    if (r.rest) continue;
+    if (!best || r.score > best.score + 1e-9 || (Math.abs(r.score - best.score) <= 1e-9 && state.flippedAt[r.line] < state.flippedAt[best.line])) best = r;
+  }
+  return best;
+}
 function changeLine() {
-  const R = state.rec;
-  const rows = YAO_RECORD.map(y => {
-    const v = y.value(R), score = v / tune[y.target];
-    return { line: y.line, label: y.label, unit: y.unit, v, shown: y.fmt ? y.fmt(v) : Math.round(v), score, why: y.why(y.fmt ? y.fmt(v) : Math.round(v)) };
-  });
-  let best = rows[0]; for (const r of rows) if (r.score > best.score + 1e-9) best = r;
+  const R = state.rec, rows = yaoRows(), best = brightest(rows), y = YAO_RECORD[best.line];
+  for (const r of rows) r.shown = YAO_RECORD[r.line].shown(r.v);
   const from = state.hex.slice(), to = from.slice(); to[best.line] = 1 - to[best.line];
-  let main = 'chaser', mk = -1; for (const k in R.byKind) if (k !== 'boss' && R.byKind[k] > mk) { mk = R.byKind[k]; main = k; }
   const fromName = hexName(from), toName = hexName(to), toWorld = worldFor(to);
-  const reason = `${best.why}，是六項紀錄中最突出的一項。`;
+  const reason = best.score > 0 ? `${y.why(best.v)}，${YAO_NAMES[best.line]}最亮。` : '六條爻都沒有亮起，由最久沒變的一爻翻轉。';
   const story = state.stage === 1 && from.join('') === '111111' ? EXIT_STORIES[best.line] : LATER_STORY;
   const entry = { stage: state.stage, from, to, line: best.line, fromName, toName, fromWorld: state.world.name, toWorld: toWorld.name,
-    reason, story, rows, main, kills: R.kills, time: Math.round(R.time) };
-  state.path.push(entry); state.hex = to;
+    reason, story, rows, kills: R.kills, time: Math.round(R.time) };
+  state.path.push(entry); state.hex = to; state.restLine = best.line; state.flippedAt[best.line] = state.stage;
   events.push({ type: 'changeLine', line: best.line, to: toName });
   return entry;
 }

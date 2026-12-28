@@ -17,17 +17,20 @@ function bar(x, y, w, h, k, fg, bg = 'rgba(255,255,255,0.15)') {
   ctx.fillStyle = bg; ctx.fillRect(x, y, w, h); ctx.fillStyle = fg; ctx.fillRect(x, y, w * clamp(k, 0, 1), h);
 }
 // Lines drawn top to bottom; bits are bottom first. flip: index of a line being turned, k 0..1.
-function drawLines(x, y, w, bits, color, lh, gap, flip = -1, k = 0, glowLine = -1) {
+function drawLines(x, y, w, bits, color, lh, gap, flip = -1, k = 0, glowLine = -1, colors = null) {
   const n = bits.length;
   for (let i = 0; i < n; i++) {
     const b = bits[n - 1 - i], li = n - 1 - i, yy = y + i * (lh + gap);
-    let c = color;
+    let c = colors ? colors[li] : color;
     if (li === glowLine) { ctx.fillStyle = 'rgba(255,230,150,0.35)'; ctx.fillRect(x - 8, yy - 4, w + 16, lh + 8); c = '#fff2c0'; }
     ctx.fillStyle = c;
     let open = b ? 0 : 1; // 1 = broken
     if (li === flip) open = b ? k : 1 - k; // the line opens or closes
     const hole = w * 0.22 * open;
-    ctx.fillRect(x, yy, (w - hole) / 2, lh); ctx.fillRect(x + (w + hole) / 2, yy, (w - hole) / 2, lh);
+    const parts = open > 0 ? [[x, (w - hole) / 2], [x + (w + hole) / 2, (w - hole) / 2]] : [[x, w]];
+    for (const [px, pw] of parts) { // a resting line is only an outline
+      if (c === REST) { ctx.strokeStyle = c; ctx.lineWidth = 1.5; ctx.strokeRect(px + 1, yy + 1, pw - 2, lh - 2); } else ctx.fillRect(px, yy, pw, lh);
+    }
   }
 }
 const inkOn = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)); return 0.3 * r + 0.59 * g + 0.11 * b > 125 ? INK : '#fff8e8'; }; // dark lines on a light tile
@@ -35,14 +38,21 @@ function drawTrigram(cx, cy, size, key, color) {
   const lh = size * 0.18, gap = size * 0.14, w = size;
   drawLines(cx - w / 2, cy - (3 * lh + 2 * gap) / 2, w, TRIGRAMS[key].bits, color || TRIGRAMS[key].color, lh, gap);
 }
-function drawHexagram(cx, cy, size, bits, color, flip = -1, k = 0, glow = -1) {
+const REST = '#8f88a8';
+// A line's colour by its brightness: dull while unlit, gold at full.
+function yaoColor(r) {
+  if (r.rest) return REST;
+  const k = clamp(r.score, 0, 1), mix = (a, b) => Math.round(a + (b - a) * k);
+  return `rgb(${mix(128, 255)},${mix(122, 222)},${mix(146, 120)})`;
+}
+function drawHexagram(cx, cy, size, bits, color, flip = -1, k = 0, glow = -1, colors = null) {
   const lh = size * 0.1, gap = size * 0.07, w = size;
-  drawLines(cx - w / 2, cy - (6 * lh + 5 * gap) / 2, w, bits, color, lh, gap, flip, k, glow);
+  drawLines(cx - w / 2, cy - (6 * lh + 5 * gap) / 2, w, bits, color, lh, gap, flip, k, glow, colors);
 }
 function wrap(s, maxW, size) {
   ctx.font = `${size}px ${FONT}`;
   const out = []; let line = '';
-  for (const ch of s) {
+  for (const ch of s.match(/[0-9.]+%?|[\s\S]/gu) || []) { // a number is never cut in two
     if (ctx.measureText(line + ch).width > maxW && line) {
       if ('，。、；：）」'.includes(ch)) { line += ch; out.push(line); line = ''; continue; }
       out.push(line); line = ch;
@@ -72,8 +82,6 @@ const fmtTime = s => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 6
 // ---- In-play HUD --------------------------------------------------------------------------
 function drawHud() {
   const p = state.player, U = UIS;
-  // XP along the top edge.
-  bar(0, 0, W, 6, state.xp / state.need, '#ffe08a', 'rgba(20,16,34,0.5)');
   // Left: life, shield, dodges, level.
   panel(12, 14, 300 * U, 104 * U);
   text(`生命 ${Math.ceil(p.hp)}/${Math.round(p.maxHp)}`, 26, 32 * U, 17 * U, PAPER, 'left');
@@ -88,9 +96,14 @@ function drawHud() {
     diamond(x, y, 10 * U, full ? '#9fe8ff' : null, full ? '#e8fbff' : 'rgba(255,255,255,0.4)');
     if (i === p.charges) { const k = p.rech / tune.dodgeRecharge; ctx.save(); ctx.beginPath(); ctx.rect(x - 9 * U, y + 10 * U - 20 * U * k, 18 * U, 20 * U * k); ctx.clip(); diamond(x, y, 10 * U, 'rgba(159,232,255,0.45)'); ctx.restore(); }
   }
-  text(`Lv ${state.level}`, 240 * U, 84 * U, 17 * U, GOLD, 'left');
   if (state.lawOn) text('天行健', 26, 106 * U, 16 * U, '#ffe7a0', 'left');
   drawArtifactHud(12, 14 + 104 * U + 8, 76 * U, 88 * U, U);
+  // What the run's drops add up to, each with its own mark.
+  BOOST_ORDER.forEach((k, i) => {
+    const B = BOOSTS[k], n = state.boosts[k], x = 12, y = 14 + 104 * U + 8 + 88 * U + 6 + i * 26 * U; if (!n) return;
+    panel(x, y, 108 * U, 23 * U, 0.55); drawBoostIcon(x + 14 * U, y + 11.5 * U, 7 * U, k);
+    text(`${B.word} +${Math.round(boost(k) * 100)}%`, x + 27 * U, y + 12 * U, 13 * U, B.color, 'left');
+  });
   // Centre: time or guardian.
   if (state.phase === 'horde') {
     panel(W / 2 - 90, 12, 180, 52 * U);
@@ -105,7 +118,8 @@ function drawHud() {
   // Right: the current hexagram.
   const hx = W - 108;
   panel(W - 200, 14, 188, 118 * U);
-  drawHexagram(hx - 40, 64 * U, 44 * U, state.hex, PAPER);
+  const yr = yaoRows(), yb = brightest(yr);
+  drawHexagram(hx - 54, 68 * U, 54, state.hex, PAPER, -1, 0, yb && yb.score > 0 && state.stageT > 5 ? yb.line : -1, yr.map(yaoColor)); // lit by how you fight
   text('本卦', hx + 30, 34 * U, 15 * U, '#c8c0d8');
   text(hexName(state.hex), hx + 30, 60 * U, 18 * U, PAPER);
   text(state.world.name, hx + 30, 86 * U, 15 * U, '#e8dcb0');
@@ -122,13 +136,21 @@ function drawHud() {
     const T = TRIGRAMS[s.key];
     drawTrigram(x + sw / 2, y0 + sw * 0.36, sw * 0.5, s.key);
     text(`${T.ch} ${s.lv}`, x + sw / 2, y0 + sw * 0.8, 16 * U, PAPER);
-    if (s.key !== 'xun' && s.cdMax) { // the cooldown sweeps closed
+    if (s.cdMax) { // the cooldown sweeps closed
       const k = clamp(s.cd / s.cdMax, 0, 1);
       if (k > 0) { ctx.fillStyle = 'rgba(10,8,20,0.5)'; ctx.beginPath(); ctx.moveTo(x + sw / 2, y0 + sw / 2); ctx.arc(x + sw / 2, y0 + sw / 2, sw * 0.46, -Math.PI / 2, -Math.PI / 2 + k * TAU); ctx.closePath(); ctx.fill(); }
     }
     const vk = s.volleyAt === undefined ? 0 : clamp(1 - (state.t - s.volleyAt) / 0.4, 0, 1); // lit when a volley cast it
     if (vk > 0) { ctx.fillStyle = `rgba(255,224,138,${0.5 * vk})`; roundRect(x, y0, sw, sw, 10); ctx.fill(); }
     ctx.strokeStyle = vk > 0 ? '#ffe08a' : T.color; ctx.lineWidth = 2 + 3 * vk; roundRect(x + 1, y0 + 1, sw - 2, sw - 2, 10); ctx.stroke();
+  }
+  { // Experience: a wide bar over the skill slots, with the level and the numbers. It glows as you gain.
+    const w = Math.max(n * sw + (n - 1) * gap, 420 * U), x = W / 2 - w / 2, h = 13 * U, y = y0 - h - 12 * U, glow = clamp(1 - (state.t - (state.xpAt ?? -9)) / 0.35, 0, 1);
+    panel(x - 64 * U, y - 6 * U, w + 128 * U, h + 12 * U, 0.55);
+    bar(x, y, w, h, state.xp / state.need, glow > 0 ? '#ffd98a' : '#f2b84b', 'rgba(255,255,255,0.16)');
+    ctx.strokeStyle = `rgba(255,236,180,${0.35 + 0.6 * glow})`; ctx.lineWidth = 2; ctx.strokeRect(x, y, w, h);
+    text(`Lv ${state.level}`, x - 32 * U, y + h / 2, 17 * U, GOLD);
+    text(`${Math.floor(state.xp)}/${state.need}`, x + w + 32 * U, y + h / 2, 14 * U, PAPER);
   }
   // Opening banner: 世界名｜當地法則｜可行動作.
   const bt = state.banner;
@@ -162,6 +184,18 @@ function drawHud() {
     const s = project(f.x + f.side, 1.8 + f.t * 2.4, f.z); if (!s) continue;
     const k = f.t / f.dur;
     ctx.globalAlpha = Math.min(1, 2 * (1 - k)); text(String(f.v), s.x, s.y, (f.crit ? 26 + 10 * Math.max(0, 1 - k * 4) : 16) * U, f.crit ? '#ffd860' : '#fdf6e6'); ctx.globalAlpha = 1;
+  }
+  if (state.combo >= 10 && state.totalTime - state.comboAt < tune.comboGap) { // the streak, popping at each kill
+    const since = state.totalTime - state.comboAt, pop = Math.max(0, 1 - since / 0.15), x = W - 106, y = 176 * U;
+    ctx.globalAlpha = Math.min(1, (tune.comboGap - since) * 2);
+    text(String(state.combo), x, y, (38 + Math.min(22, state.combo / 20) + 7 * pop) * U, state.combo >= 200 ? '#ff9a5a' : state.combo >= 50 ? '#ffd860' : PAPER);
+    text('連殺', x, y + 36 * U, 16 * U, '#e8dcb0'); bar(x - 45 * U, y + 50 * U, 90 * U, 4 * U, 1 - since / tune.comboGap, '#ffd860'); ctx.globalAlpha = 1;
+  }
+  for (const c of state.chests) { // an arrow at the edge toward a chest out of sight
+    const p2 = project(c.x, 0.5, c.z); if (p2 && p2.x > 60 && p2.x < W - 60 && p2.y > 60 && p2.y < H - 60) continue;
+    const a = Math.atan2(c.z - p.z, c.x - p.x), x = W / 2 + Math.cos(a) * 330, y = H / 2 + Math.sin(a) * 210;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.fillStyle = '#ffd860'; ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(24, 0); ctx.lineTo(-12, 16); ctx.lineTo(-4, 0); ctx.lineTo(-12, -16); ctx.closePath(); ctx.stroke(); ctx.fill(); ctx.restore();
+    text('寶箱', x, y + 30, 15 * U, '#ffd860');
   }
   // Hurt and dodge flashes at the edges.
   if (state.hurtFlash > 0) edgeGlow(`rgba(255,40,30,${0.45 * state.hurtFlash})`);
@@ -197,6 +231,12 @@ function drawArtifactHud(x, y, w, h, U) {
   }
   text(off ? '齊發關閉' : waiting ? `等待 ${Math.ceil(a.wait)}` : a.held ? '待發' : A.name, cx, y + h - 11 * U, 13 * U, off || waiting ? '#a8a0b8' : a.held ? '#ffe08a' : PAPER);
 }
+function drawBoostIcon(cx, cy, r, kind) { // 疾風羽 an arrow, 聚靈石 a horseshoe magnet, 流光沙 an hourglass
+  ctx.fillStyle = ctx.strokeStyle = BOOSTS[kind].color; ctx.lineWidth = Math.max(2, r * 0.45); ctx.beginPath();
+  if (kind === 'speed') { ctx.moveTo(cx - r, cy - r * 0.8); ctx.lineTo(cx + r, cy); ctx.lineTo(cx - r, cy + r * 0.8); ctx.lineTo(cx - r * 0.4, cy); ctx.closePath(); ctx.fill(); }
+  else if (kind === 'magnet') { ctx.moveTo(cx - r * 0.7, cy + r); ctx.lineTo(cx - r * 0.7, cy); ctx.arc(cx, cy, r * 0.7, Math.PI, 0); ctx.lineTo(cx + r * 0.7, cy + r); ctx.stroke(); }
+  else { ctx.moveTo(cx - r * 0.8, cy - r); ctx.lineTo(cx + r * 0.8, cy - r); ctx.lineTo(cx - r * 0.8, cy + r); ctx.lineTo(cx + r * 0.8, cy + r); ctx.closePath(); ctx.fill(); }
+}
 function edgeGlow(c) {
   const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.85);
   g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, c); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
@@ -218,11 +258,11 @@ function drawTouch() {
 
 // ---- Cards --------------------------------------------------------------------------------
 // {key} is that config.js value, {%key} the same as a percentage: a card always says what the fight uses.
-const fillText = (s, grown = 1) => s.replace(/\{([%*]?)(\w+)\}/g, (_, p, k) => p === '%' ? `${Math.round(tune[k] * 1000) / 10}%` : String(p ? Math.round(tune[k] * grown * 10) / 10 : tune[k]));
+const fillText = (s, grown = 1, key = '') => s.replace('{cd}', () => (Math.round((state && state.skills ? cdOf(key) : tune[(key === 'xun' ? 'xunFly' : key) + 'Cd'] / tune.castRate) * 10) / 10)).replace(/\{([%*]?)(\w+)\}/g, (_, p, k) => p === '%' ? `${Math.round(tune[k] * 1000) / 10}%` : String(p ? Math.round(tune[k] * grown * 10) / 10 : tune[k]));
 const AREA_WORD = { qian: '寬度', gen: '長度' }; // what a level widens, where it is not a circle
 function cardText(c) {
   const T = TRIGRAMS[c.key];
-  if (c.type === 'new') return { tag: '新卦', what: fillText(T.what), when: fillText(T.when), limit: fillText(T.limit), name: `${T.ch} · ${T.skill}`, sub: 'Lv 1' };
+  if (c.type === 'new') return { tag: '新卦', what: fillText(T.what), when: fillText(T.when, 1, c.key), limit: fillText(T.limit), name: `${T.ch} · ${T.skill}`, sub: 'Lv 1' };
   if (c.type === 'up') {
     const s = skill(c.key), nl = s.lv + 1, dmg = lv => Math.round(100 * lvMul({ lv })), area = lv => Math.round(100 * lvArea({ lv }));
     return { tag: '升級', what: `傷害 ${dmg(s.lv)}% → ${dmg(nl)}%，${AREA_WORD[c.key] || '範圍'} ${area(s.lv)}% → ${area(nl)}%`, when: '立即生效', limit: nl < tune.maxLevel ? `下一級（Lv ${nl + 1}）可選一項強化` : '已是最高等級', name: `${T.ch} · ${T.skill}`, sub: `Lv ${s.lv} → ${nl}` };
@@ -260,6 +300,31 @@ function drawLevelUp(L) {
   const boxes = cardBoxes(L.cards.length);
   L.cards.forEach((c, i) => drawCard(boxes[i].x, boxes[i].y, boxes[i].w, boxes[i].h, c, i === L.sel, UIS));
   text(touchMode ? '點一張卡選取' : '← → 選擇，Enter／空白鍵確定，或按 1 2 3', W / 2, H - 22, 17 * UIS, '#d8d0e8');
+}
+
+// ---- The chest ----------------------------------------------------------------------------
+const chestAt = i => 0.9 + i * 0.4; // s when the i-th prize stops turning
+function drawChest(C) {
+  const n = C.got.length, t = C.t, U = Math.min(UIS, 1.15), open = clamp((t - 0.3) / 0.4, 0, 1), cx = W / 2, cy = 256;
+  ctx.fillStyle = 'rgba(10,8,20,0.72)'; ctx.fillRect(0, 0, W, H);
+  const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, 300); g.addColorStop(0, `rgba(255,216,96,${0.55 * open})`); g.addColorStop(1, 'rgba(255,216,96,0)'); ctx.fillStyle = g; ctx.fillRect(cx - 320, 0, 640, 540);
+  ctx.lineWidth = 5; ctx.strokeStyle = '#ffd860';
+  ctx.fillStyle = '#8a3f1e'; roundRect(cx - 80, cy - 10, 160, 88, 10); ctx.fill(); ctx.stroke();
+  ctx.save(); ctx.translate(cx - 84, cy - 12); ctx.rotate(-0.75 * open); ctx.fillStyle = '#b5622c'; roundRect(0, -46, 168, 46, 14); ctx.fill(); ctx.stroke(); ctx.restore();
+  ctx.fillStyle = '#ffd860'; ctx.fillRect(cx - 14, cy + 8, 28, 30);
+  text(`寶箱：${n} 項升級`, cx, 44, 34, GOLD);
+  const w = Math.min(232, (W - 60) / n - 14), h = 236, x0 = cx - (n * w + (n - 1) * 14) / 2, y = 366;
+  C.got.forEach((c, i) => {
+    const x = x0 + i * (w + 14), done = i < C.shown, k = done ? c.key : TRIGRAM_ORDER[Math.floor(t * 16 + i * 3) % 8], T = TRIGRAMS[k] || { color: '#9fe8a0', hex: '#2a6a3a' };
+    ctx.fillStyle = 'rgba(28,22,44,0.95)'; roundRect(x, y, w, h, 12); ctx.fill();
+    ctx.strokeStyle = done ? '#fff2c0' : '#6a6288'; ctx.lineWidth = done ? 4 : 2; roundRect(x, y, w, h, 12); ctx.stroke();
+    ctx.fillStyle = T.hex; roundRect(x + 8, y + 8, w - 16, 66, 8); ctx.fill();
+    if (k) drawTrigram(x + w / 2, y + 41, 46, k, inkOn(T.hex));
+    if (!done) return;
+    text(c.text.name, x + w / 2, y + 100, 21, T.color); if (c.text.sub) text(c.text.sub, x + w / 2, y + 126, 14, '#d0c8e0');
+    para(c.text.what, x + 12, y + 154, w - 24, 15 * U, PAPER, 1.35);
+  });
+  if (C.shown >= n) text(touchMode ? '點一下繼續' : 'Enter／空白鍵／點擊 繼續', cx, H - 40, 22, GOLD);
 }
 
 // ---- Menus --------------------------------------------------------------------------------
@@ -354,41 +419,50 @@ function drawPause() {
   text('暫停', W / 2, 200, 56, PAPER);
   CONTROLS.forEach((c, i) => text(c, W / 2, 290 + i * 34, 20, '#d8d0e8'));
   drawFsBtn(528);
+  { const b = SHAKE_BTN; panel(b.x, b.y, b.w, b.h, 0.7); text(`畫面震動：${shakeOn ? '開' : '關'}${touchMode ? '' : '（V）'}`, b.x + b.w / 2, b.y + b.h / 2, 19, PAPER); }
+  { // what lights each line
+    const x = 890, y = 190, rows = state.rec ? yaoRows() : [];
+    panel(x, y, 370, 268, 0.6); text('六條爻：最亮的一條會變', x + 185, y + 26, 19, GOLD);
+    [...rows].reverse().forEach((r, i) => { const yy = y + 64 + i * 34, c = r.rest ? '#8a84a0' : PAPER; ctx.fillStyle = yaoColor(r); ctx.fillRect(x + 16, yy - 5, 34, 10); text(YAO_NAMES[r.line], x + 62, yy, 17, c, 'left'); text(r.rest ? '上一關變過，休息' : YAO_RECORD[r.line].how, x + 112, yy, 17, c, 'left'); });
+  }
   text(touchMode ? '點一下繼續' : 'P／Esc 繼續', W / 2, H - 80, 24, GOLD);
 }
 
 // ---- Change-line screen -------------------------------------------------------------------
+const SETTLE_AT = { why: 1.0, flip: 2.0, story: 3.1 }; // s: the lines side by side, why, the turn, what comes next
+const DETAIL_BTN = { x: 1030, y: 158, w: 200, h: 44 };
 function drawSettle(S) {
-  const E = S.entry, t = S.t;
+  const E = S.entry, t = S.t, k = clamp((t - SETTLE_AT.flip) / 0.9, 0, 1), top = Math.max(...E.rows.map(r => r.score), 0.01);
   ctx.fillStyle = 'rgba(14,10,26,0.86)'; ctx.fillRect(0, 0, W, H);
   text(`第 ${E.stage} 關結算：變爻`, W / 2, 44, 30, GOLD);
-  // Left: the hexagram turns one line.
-  const k = clamp((t - 0.9) / 0.9, 0, 1);
-  const shown = k >= 1 ? E.to : E.from;
-  drawHexagram(250, 250, 190, k >= 1 ? E.to : E.from, PAPER, k > 0 && k < 1 ? E.line : -1, k, t > 0.5 ? E.line : -1);
-  text(`${YAO_NAMES[E.line]}${E.from[E.line] ? '由陽轉陰' : '由陰轉陽'}`, 250, 400, 22, '#fff2c0');
-  text(E.fromName, 150, 446, 22, '#d8d0e8'); text('→', 250, 446, 22, GOLD); text(E.toName, 352, 446, 24, '#fff4d0');
-  text(`前往：${E.toWorld}`, 250, 484, 20, '#bfe8ff');
-  // Right: why, the record, the story.
-  const x = 500, w = 730;
-  let y = para(`因為${E.reason}`, x, 96, w, 21, '#fff4d0', 1.4);
-  y += 10;
-  text('本關戰鬥紀錄（只看你怎麼打，不看帶了哪一卦）', x, y, 16, '#c8b8e8', 'left'); y += 28;
-  const maxS = Math.max(...E.rows.map(r => r.score), 0.01);
-  for (const r of E.rows) {
-    const on = r.line === E.line;
-    if (on) { ctx.fillStyle = 'rgba(255,226,140,0.16)'; ctx.fillRect(x - 6, y - 15, w + 12, 30); }
-    text(YAO_NAMES[r.line], x, y, 17, on ? '#fff2c0' : '#d8d0e8', 'left');
-    text(r.label, x + 70, y, 17, on ? '#fff2c0' : '#e8e2f2', 'left');
-    text(`${r.shown} ${r.unit}`, x + 290, y, 17, on ? '#fff2c0' : '#e8e2f2', 'right');
-    bar(x + 310, y - 6, 380, 12, r.score / maxS, on ? '#ffd870' : 'rgba(200,190,230,0.6)');
-    y += 30;
+  // Left: the six lines at their last brightness; then the brightest turns.
+  drawHexagram(250, 250, 190, k >= 1 ? E.to : E.from, PAPER, k > 0 && k < 1 ? E.line : -1, k, t > SETTLE_AT.why ? E.line : -1, k >= 1 ? null : E.rows.map(yaoColor));
+  if (t > SETTLE_AT.flip) {
+    text(`${YAO_NAMES[E.line]}${E.from[E.line] ? '由陽轉陰' : '由陰轉陽'}`, 250, 400, 22, '#fff2c0');
+    text(E.fromName, 150, 446, 22, '#d8d0e8'); text('→', 250, 446, 22, GOLD); text(E.toName, 352, 446, 24, '#fff4d0');
+    text(`前往：${E.toWorld}`, 250, 484, 20, '#bfe8ff');
   }
-  text(`本關主要敵群：${KIND_NAMES[E.main][0]}（${KIND_NAMES[E.main][1]}）　擊倒 ${E.kills}　用時 ${fmtTime(E.time)}`, x, y + 4, 16, '#c8c0d8', 'left');
-  if (t > 2.0) {
-    ctx.globalAlpha = clamp((t - 2.0) * 2, 0, 1);
-    panel(x - 12, y + 26, w + 24, 132, 0.5, '60,44,90');
-    para(E.story, x, y + 52, w, 19, '#f2ead8', 1.5);
+  const x = 500, w = 730; let y = 180;
+  if (t > SETTLE_AT.why) para(E.reason, x, 96, w, 23, '#fff4d0', 1.4);
+  text('六條爻的亮度（只看你怎麼打，不看帶了什麼）', x, y, 16, '#c8b8e8', 'left');
+  const B = DETAIL_BTN; panel(B.x, B.y, B.w, B.h, 0.6); text(`${S.detail ? '收起' : '看'}數字${touchMode ? '' : '（Tab）'}`, B.x + B.w / 2, B.y + B.h / 2, 17, PAPER);
+  y = 226;
+  for (const r of [...E.rows].reverse()) { // the top line first, as in the figure
+    const on = r.line === E.line && t > SETTLE_AT.why, c = on ? '#fff2c0' : r.rest ? '#8a84a0' : '#e8e2f2';
+    if (on) { ctx.fillStyle = 'rgba(255,226,140,0.16)'; ctx.fillRect(x - 6, y - 17, w + 12, 34); }
+    text(YAO_NAMES[r.line], x, y, 18, c, 'left'); text(r.label, x + 66, y, 18, c, 'left');
+    if (r.rest) text('上一關變過，這關休息', x + 170, y, 16, c, 'left');
+    else bar(x + 170, y - 7, S.detail ? 440 : 550, 14, r.score / top, on ? '#ffd870' : yaoColor(r));
+    if (S.detail && !r.rest) text(r.shown, x + w, y, 17, c, 'right');
+    y += 36;
+  }
+  if (S.detail) text(`擊倒 ${E.kills}　用時 ${fmtTime(E.time)}`, x, y + 4, 16, '#c8c0d8', 'left');
+  if (t > SETTLE_AT.story) {
+    ctx.globalAlpha = clamp((t - SETTLE_AT.story) * 2, 0, 1);
+    const next = E.stage === 1 && worldFor(E.to).opening;
+    panel(x - 12, 474, w + 24, 156, 0.5, '60,44,90');
+    const yy = para(E.story, x, 504, w, 20, '#f2ead8', 1.5);
+    if (next) text(`下一關：${next}`, x, yy + 16, 18, '#ffd0b0', 'left');
     ctx.globalAlpha = 1;
   }
   if (t > S.minT) {
@@ -418,7 +492,7 @@ function drawJourney(title, sub, won) {
   if (!won && state.stage) { text(`倒在 ${hexName(state.hex)} · ${state.world.name}，本關不翻爻`, 200, y + 10, 18, '#ffb0a0', 'left'); y += 40; }
   const held = state.skills.map(s => `${TRIGRAMS[s.key].ch}${TRIGRAMS[s.key].skill} Lv${s.lv}`).join('、');
   text(`道器：${ARTIFACTS[state.art.key].name}（${tune.volley === 'on' ? `齊發 ${state.volleyN} 次` : '齊發關閉'}）　卦技：${held}`, 120, H - 110, 18, '#e8e2f2', 'left');
-  text(`擊倒 ${state.kills}　等級 ${state.level}　時間 ${fmtTime(state.totalTime)}　種子 ${seedUsed}`, 120, H - 80, 18, '#c8c0d8', 'left');
+  text(`擊倒 ${state.kills}　最高連殺 ${state.comboBest}　等級 ${state.level}　時間 ${fmtTime(state.totalTime)}　種子 ${seedUsed}`, 120, H - 80, 18, '#c8c0d8', 'left');
   const blink = 0.65 + 0.35 * Math.sin(uiT * 4); ctx.globalAlpha = blink;
   text(touchMode ? '點一下：再開一局' : 'Enter／R：再開一局', W / 2, H - 34, 24, GOLD); ctx.globalAlpha = 1;
 }

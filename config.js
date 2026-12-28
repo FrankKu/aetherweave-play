@@ -19,6 +19,7 @@
     dodgeDist: R(3, 1, 6, 0.1),             // m
     dodgeTime: R(0.16, 0.05, 0.5, 0.01),    // s the dash takes
     dodgeInvuln: R(0.2, 0, 0.6, 0.01),      // s invulnerable from the dash start
+    dodgeLane: R(0.5, 0, 1.5, 0.05),        // s before a charge starts: dash out of its red lane from then on and it is a successful dodge too
     dodgeCharges: R(1, 1, 4, 1),            // GDD ch.02: one; 巽's 無形 adds xunDodgeUp
     dodgeRecharge: R(2.5, 0.5, 6, 0.1),     // s per charge
     traveler: R(1, 1, 2, 1),                // view only. 1: the man, 2: the woman; ?traveler=m or f in the address overrides it
@@ -33,17 +34,27 @@
     ribbonWidthF: R(0.34, 0.05, 0.8, 0.01), // m
     ribbonInkF: R(0.4, 0, 1, 0.05),         // share of the length that is violet
     pickupRadius: R(0.9, 0.3, 3, 0.1),      // m: a gem this close is taken
-    magnetRadius: R(3.2, 1, 10, 0.1),       // m: a gem this close flies to you
+    magnetRadius: R(5, 1, 10, 0.1),       // m: a gem this close flies to you
     magnetSpeed: R(13, 4, 30, 1),           // m/s
     gapSlow: R(0.65, 0.3, 1, 0.05),         // speed factor in the cloud gaps between bridges
 
     // ---- XP: need(L) = xpBase + xpLin*(L-1) + xpQuad*(L-1)^2
     xpBase: R(5, 2, 20, 1),
-    xpLin: R(4, 0, 20, 0.5),
+    xpLin: R(9, 0, 20, 0.5),
     xpQuad: R(0.6, 0, 3, 0.05),
+    firstMagnet: R(14, 1, 30, 1),           // m: in the first 30 s gems come from this far, so the first level-up is never late
     firstXp: R(2, 1, 5, 1),                 // xp a gem gives in the first 30 s (首批經驗集中)
-    pillChance: R(0.012, 0, 0.1, 0.002),    // chance a kill drops a healing pill
+    pillChance: R(0.004, 0, 0.1, 0.001),    // chance a kill drops a healing pill
     pillHeal: R(1, 0.1, 1, 0.05),           // share of max HP; it flies to you like a gem, and only once you are hurt
+    // ---- Drops that last the run, each kind up to boostMax. A kill drops one by chance, an elite always
+    boostChance: R(0.003, 0, 0.1, 0.001),
+    boostMax: R(5, 0, 20, 1),
+    boostSpeed: R(0.06, 0, 0.5, 0.01),      // walking speed, share added by each
+    boostMagnet: R(0.25, 0, 1, 0.05),       // pickup distance, share added by each
+    boostHaste: R(0.06, 0, 0.5, 0.01),      // attack speed added by each
+    // ---- The elite's chest: it raises 1, 3 or 5 levels among the skills you hold
+    chest3: R(0.35, 0, 1, 0.05),            // chance of three
+    chest5: R(0.12, 0, 1, 0.01),            // chance of five
     clearHeal: R(0.4, 0, 1, 0.05),          // share of max HP restored between stages
 
     // ---- The stage clock (brief Challenge)
@@ -52,9 +63,10 @@
     phase3At: R(90, 30, 200, 5),            // s: two-sided encirclement + elite
     eliteAt: R(100, 30, 200, 5),
     archerAt: R(70, 20, 200, 5),
-    spawnSpeed: R(1, 0.2, 5, 0.1),          // times how fast every kind of enemy comes; enemyCap still holds
+    spawnSpeed: R(3.5, 0.2, 6, 0.1),          // times how fast every kind of enemy comes; enemyCap still holds
+    heavyShare: R(0.55, 0.1, 1, 0.05),      // chargers, archers and the guardian's company come at this share of that, so red lanes stay few enough to read
     enemyCap: R(170, 40, 300, 10),
-    hpRamp: R(0.8, 0, 3, 0.05),             // enemy HP grows by this share over a stage
+    hpRamp: R(2.2, 0, 5, 0.05),             // enemy HP grows by this share over a stage
     stage2Hp: R(1.7, 1, 4, 0.05),           // enemy HP multiplier in the second world
     stage2Rate: R(1.15, 1, 3, 0.05),        // spawn-rate multiplier in the second world
     chaserEvery1: R(1.3, 0.2, 5, 0.05),     // s between chaser groups, 0-30 s
@@ -66,10 +78,10 @@
     gateSpread: R(55, 20, 120, 5),          // degrees either side of the sundial shadow that spawn
 
     // ---- Enemies
-    // (provisional) every enemy's HP below is multiplied by this; the GDD gives no enemy HP. At 3 a
-    // chaser has 60, so every opening skill but 巽's (50) fells one with a single hit. It was 7.1
+    // (provisional) every enemy's HP below is multiplied by this; the GDD gives no enemy HP. At 4 a
+    // chaser has 80, so 乾, 坎, 艮, 坤, 震 and 離 fell one with a single hit at the start. It was 7.1
     // until the first playtest: hits felt weak.
-    enemyHpScale: R(3, 0.5, 20, 0.1),
+    enemyHpScale: R(4, 0.5, 20, 0.1),
     eliteSlowK: R(0.5, 0, 1, 0.05),         // an elite takes this share of a slow; it cannot be pulled
     chaserHp: R(20, 5, 100, 1), chaserSpeed: R(3.0, 1, 7, 0.1), chaserDmg: R(8, 1, 40, 1),
     chargerHp: R(50, 10, 300, 5), chargerSpeed: R(2.3, 0.5, 6, 0.1), chargerDmg: R(18, 1, 60, 1),
@@ -79,7 +91,7 @@
     archerKeep: R(9, 4, 14, 0.5), archerEvery2: R(2.6, 0.8, 6, 0.1), archerAim: R(0.75, 0.2, 2, 0.05),
     boltSpeed: R(10, 3, 25, 0.5),
     eliteHp: R(520, 100, 3000, 20), eliteDmg: R(24, 5, 80, 1), eliteWindup: R(0.95, 0.3, 3, 0.05),
-    bossHp: R(2200, 300, 10000, 100), bossSpeed: R(2.2, 0.5, 6, 0.1), bossContact: R(14, 1, 60, 1),
+    bossHp: R(4600, 300, 12000, 100), bossSpeed: R(2.2, 0.5, 6, 0.1), bossContact: R(14, 1, 60, 1),
     bossChargeDmg: R(25, 5, 80, 1), bossFanDmg: R(18, 5, 80, 1), bossWaveDmg: R(20, 5, 80, 1),
     bossRest: R(1.3, 0.3, 5, 0.1), bossWindup: R(1.25, 0.4, 3, 0.05),
     waveSpeed: R(7, 2, 20, 0.5), fanAngle: R(70, 20, 140, 5), fanRange: R(12, 5, 20, 0.5),
@@ -91,7 +103,11 @@
     detectRange: R(16, 4, 24, 0.5),         // m: how far a skill looks for a target. The screen shows 16 to each side, 13 up, 8.5 down
     dotTick: R(1, 0.2, 2, 0.1),             // s between two ticks of damage over time
     lvDmg: R(0.4, 0, 1, 0.01),              // added to a skill's own damage at levels 2, 4, 6 and 8
-    lvArea: R(0.12, 0, 0.5, 0.01),          // added to its radius, length or width at the same levels
+    lvArea: R(0.2, 0, 0.5, 0.01),          // added to its radius, length or width at the same levels
+    castRate: R(1.4, 0.5, 3, 0.05),         // attack speed of every skill: a cooldown is its own seconds divided by this and what follows
+    lvHaste: R(0.03, 0, 0.2, 0.005),        // attack speed added by each character level
+    castSpace: R(0.12, 0, 0.5, 0.02),       // s between two skills that come ready together, so they follow on instead of all at once
+    bigNear: R(5, 0, 16, 0.5),              // m: an elite or the guardian counts as this much nearer when a skill picks its target
     maxLevel: R(8, 2, 10, 1),               // levels 3, 5 and 7 each take one branch instead
     maxSlots: R(4, 1, 8, 1),
 
@@ -105,64 +121,73 @@
     // ---- 乾 天行 (sword light through a line of enemies)
     qianCd: R(1.2, 0.2, 4, 0.05), qianCoef: R(1, 0.1, 4, 0.05), qianPierce: R(5, 1, 20, 1), qianRange: R(16, 4, 24, 0.5),
     qianSureEvery: R(4, 2, 10, 1),          // every n-th cast is a sure critical
-    qianSpeed: R(18, 5, 40, 1), qianHitR: R(0.35, 0.1, 1, 0.05), // m/s, m (provisional)
+    qianSpeed: R(18, 5, 40, 1), qianHitR: R(0.5, 0.1, 1.5, 0.05), // m/s, m (provisional)
     qianPierceUp: R(9, 1, 20, 1),           // 貫日
     qianCritUp: R(0.1, 0, 1, 0.01),         // 剛健: every direct hit
     qianSideN: R(2, 1, 6, 1), qianSideCoef: R(0.45, 0.1, 2, 0.05), // 分光
     qianSideAngle: R(0.2, 0.05, 0.8, 0.05), // rad between swords (provisional)
     // ---- 巽 御風 (wind blades round you)
-    xunBlades: R(2, 1, 8, 1), xunRadius: R(2.2, 1, 6, 0.1), xunCoef: R(0.5, 0.1, 3, 0.05), xunHitCd: R(0.6, 0.1, 2, 0.05),
+    xunBlades: R(2, 1, 8, 1), xunRadius: R(2.6, 1, 6, 0.1), xunCoef: R(0.5, 0.1, 3, 0.05), xunHitCd: R(0.6, 0.1, 2, 0.05),
     xunFastAfter: R(2, 0.5, 8, 0.5), xunFastCd: R(0.4, 0.1, 2, 0.05), // moving this long: faster blades, shorter gap
     xunSlowAfter: R(1, 0.1, 5, 0.1),        // s standing still before they slow again
     xunSpin: R(5.2, 0.5, 12, 0.1), xunFastSpin: R(1.5, 1, 3, 0.05), // rad/s, times (provisional): two blades come round about once per gap
     xunHitR: R(0.55, 0.1, 1.5, 0.05),       // m (provisional)
+    xunFlyCd: R(1.5, 0.3, 6, 0.1), xunFlyCoef: R(0.5, 0.1, 3, 0.05), xunFlyPierce: R(3, 1, 20, 1), // a blade thrown at an enemy outside the circle
+    xunFlyRange: R(16, 4, 24, 0.5), xunFlySpeed: R(16, 5, 40, 1), // m, m/s (provisional)
     xunMoreN: R(1, 1, 6, 1), xunMoreRadius: R(0.25, 0, 1, 0.05), // 旋陣
     xunGustTime: R(2, 0.5, 8, 0.5), xunGustCoef: R(0.4, 0.1, 2, 0.05), // 留風: per second
     xunGustRadius: R(1.5, 0.5, 5, 0.1),     // m (provisional)
     xunDodgeUp: R(1, 1, 3, 1),              // 無形: dodge charges added
     // ---- 坎 流轉 (a ring of water from your feet)
-    kanCd: R(2.4, 0.5, 8, 0.1), kanRadius: R(5, 1, 10, 0.1), kanCoef: R(0.85, 0.1, 3, 0.05),
+    kanCd: R(2.4, 0.5, 8, 0.1), kanRadius: R(7, 1, 14, 0.1), kanCoef: R(0.85, 0.1, 3, 0.05),
     kanSlow: R(0.25, 0, 0.9, 0.05), kanSlowAtk: R(0.25, 0, 0.9, 0.05), kanSlowTime: R(2, 0, 5, 0.1), // move, attack speed
     kanSpread: R(0.5, 0.1, 2, 0.05),        // s the ring takes to its edge (provisional)
     kanDeepSlow: R(0.4, 0, 0.9, 0.05),      // 深淵: move only
-    kanBigRadius: R(7, 1, 12, 0.1),         // 漫潮
+    kanBigRadius: R(9.8, 1, 18, 0.1),         // 漫潮
     kanEchoDelay: R(0.6, 0.1, 2, 0.05), kanEchoMult: R(0.5, 0.1, 1, 0.05), // 疊浪
     // ---- 艮 不動 (a ridge of rock that stops arrows)
-    genCd: R(3, 0.5, 8, 0.1), genCoef: R(1.2, 0.1, 4, 0.05), genLen: R(3, 1, 8, 0.1), genWide: R(0.5, 0.2, 2, 0.05), genTime: R(2, 0.5, 8, 0.1),
+    genCd: R(3, 0.5, 8, 0.1), genCoef: R(1.2, 0.1, 4, 0.05), genLen: R(4, 1, 8, 0.1), genWide: R(0.5, 0.2, 2, 0.05), genTime: R(2, 0.5, 8, 0.1),
     genMinLen: R(1, 0.5, 3, 0.1),           // m: at the rim it is cut short; shorter than this, only the hit is left (provisional)
     genLenUp: R(0.35, 0, 1, 0.05),          // 山壁
     genReturnCoef: R(0.7, 0.1, 3, 0.05),    // 震返
     genBurstCoef: R(0.8, 0.1, 3, 0.05),     // 崩山
     genBurstR: R(1.5, 0.5, 5, 0.1),         // m from the ridge (provisional)
     // ---- 坤 厚載 (the ground shakes round you; hits heal)
-    kunCd: R(2, 0.5, 10, 0.1), kunRadius: R(4, 1, 8, 0.1), kunCoef: R(1, 0.1, 4, 0.05),
+    kunCd: R(2, 0.5, 10, 0.1), kunRadius: R(4.5, 1, 10, 0.1), kunCoef: R(1, 0.1, 4, 0.05),
     kunHealHits: R(10, 1, 50, 1), kunHealCap: R(5, 1, 20, 1), kunHeal: R(0.02, 0, 0.2, 0.005), // hits per heal, hits counted per cast, share of max HP
     kunHpUp: R(0.2, 0, 1, 0.05),            // 厚土
     kunHealUp: R(0.03, 0, 0.2, 0.005),      // 滋養
     kunShieldCap: R(0.2, 0, 1, 0.05),       // 承載: share of max HP
     // ---- 震 驚雷 (lightning that jumps)
-    zhenCd: R(2, 0.3, 6, 0.1), zhenWarn: R(0.25, 0, 2, 0.05), zhenRadius: R(1.5, 0.3, 4, 0.1), zhenCoef: R(1.1, 0.1, 4, 0.05),
+    zhenCd: R(2, 0.3, 6, 0.1), zhenWarn: R(0.25, 0, 2, 0.05), zhenRadius: R(2, 0.3, 5, 0.1), zhenCoef: R(1.1, 0.1, 4, 0.05),
     zhenJumps: R(2, 0, 10, 1), zhenJumpRange: R(4, 1, 10, 0.5), zhenJumpCoef: R(0.55, 0.05, 2, 0.05),
     zhenJumpsUp: R(2, 1, 10, 1),            // 連雷
     zhenCritCoef: R(0.65, 0.05, 3, 0.05), zhenCritEvery: R(0.8, 0.1, 5, 0.1), // 雷鳴
     zhenDodgeCoef: R(0.9, 0.05, 3, 0.05),   // 驚動
     // ---- 離 燎原 (a fireball that bursts on what it meets, and burns)
-    liCd: R(1.8, 0.3, 5, 0.1), liCoef: R(0.8, 0.1, 4, 0.05), liRadius: R(2, 0.5, 5, 0.1), liRange: R(16, 4, 24, 0.5),
+    liCd: R(1.8, 0.3, 5, 0.1), liCoef: R(0.8, 0.1, 4, 0.05), liRadius: R(2.4, 0.5, 6, 0.1), liRange: R(16, 4, 24, 0.5),
     burnCoef: R(0.2, 0, 2, 0.05), burnTime: R(4, 0.5, 10, 0.5), // per second, s
     liSpeed: R(14, 4, 30, 1), liHitR: R(0.3, 0.1, 1, 0.05), // m/s, m (provisional)
-    liRadiusUp: R(3, 0.5, 6, 0.1),          // 普照
+    liRadiusUp: R(3.6, 0.5, 8, 0.1),          // 普照
     burnCoefUp: R(0.3, 0, 2, 0.05),         // 烈焰
     // ---- 兌 匯澤 (a pool that draws enemies in and shares their wounds)
-    duiCd: R(3, 0.3, 8, 0.1), duiRadius: R(3, 1, 8, 0.1), duiTime: R(2, 1, 8, 0.5), duiCoef: R(0.65, 0.1, 3, 0.05), duiTickCoef: R(0.25, 0, 2, 0.05),
+    duiCd: R(3, 0.3, 8, 0.1), duiRadius: R(3.5, 1, 8, 0.1), duiTime: R(2, 1, 8, 0.5), duiCoef: R(0.65, 0.1, 3, 0.05), duiTickCoef: R(0.25, 0, 2, 0.05),
     duiShare: R(0.15, 0, 1, 0.01),
     duiYank: R(0.15, 0.05, 1, 0.05),           // s: an ordinary enemy inside the circle is snatched to its middle in this time
     duiPack: R(0.45, 0.2, 1, 0.05),         // share of their own room they keep while held in it, so a crowd fits
     duiKeep: R(3.5, 0, 8, 0.5),             // m: its middle is never nearer to you than this
+    duiBig: R(4, 1, 20, 1),                 // an elite or the guardian counts as this many when it looks for the thickest crowd
     duiPull: R(8, 0, 15, 0.5),              // m/s (provisional): how hard it holds them there after that
-    duiRadiusUp: R(4, 1, 10, 0.1),          // 匯流
+    duiRadiusUp: R(4.7, 1, 10, 0.1),          // 匯流
     duiShareUp: R(0.25, 0, 1, 0.01),        // 共鳴
     duiTimeUp: R(1, 0.5, 5, 0.5),           // 留澤
 
+    // ---- Weight of a blow (view only, but for the freeze, which holds the game still a moment)
+    shakeAmount: R(1, 0, 3, 0.1),           // times every camera shake; the pause screen turns it off
+    stopElite: R(0.12, 0, 0.5, 0.01), stopBoss: R(0.35, 0, 1, 0.05), // s the game freezes as one falls
+    stopMany: R(0.05, 0, 0.3, 0.01), manyKills: R(8, 2, 40, 1), // s, when this many fall in one instant
+    stopEvery: R(0.7, 0, 5, 0.1),           // s at least between two small freezes
+    comboGap: R(2, 0.5, 6, 0.1),            // s without a kill before the streak ends
     dmgNumbers: R(24, 0, 80, 2),            // view only: damage numbers on screen at most, 0 for none
     killPuffs: R(7, 0, 12, 1),              // view only: puffs an enemy bursts into
     friendlyFade: R(40, 5, 200, 5),         // friendly effects fade toward 35% as their count nears this
@@ -178,12 +203,15 @@
     plentyXp: R(1.5, 1, 3, 0.1), plentyCount: R(1.3, 1, 3, 0.1),
     crumbleTo: R(18, 10, 33, 1),            // m: 夬's walkable radius at the stage's end
 
-    // ---- Change-line (變爻) targets: each record line is scored value / target; the top score flips
-    yao1Target: R(45, 5, 200, 5),           // kills within 2.6 m of you
-    yao2Target: R(70, 5, 300, 5),           // kills in bursts of 4+ within 0.6 s
-    yao3Target: R(6, 1, 30, 1),             // charges dodged
-    yao4Target: R(0.3, 0.05, 1, 0.05),      // share of damage dealt over time (burn, fields)
-    yao5Target: R(90, 10, 300, 5),          // kills per minute
-    yao6Target: R(140, 10, 600, 10),        // damage taken
+    // ---- The six lines' brightness (GDD ch.07): what you did / its target; the brightest line flips.
+    // (provisional) set from 96 simulated stages in three habits of play; set them again from 10 or more real ones.
+    yao1Target: R(0.88, 0.1, 1, 0.01),       // share of the first 30 s's enemies felled within those 30 s
+    yao2Target: R(0.59, 0.1, 1, 0.01),       // share of the dropped xp you picked up yourself
+    yao3Target: R(0.15, 0.02, 1, 0.01),      // share of the fallen that fell close to you
+    yao3Near: R(6, 1, 12, 0.5),             // m: how close that is; skills reach 16 m now, so few ever come within the GDD's 2.5
+    yao4Target: R(12, 1, 40, 1),             // successful dodges
+    yao5Target: R(22, 1, 60, 1),            // volleys that hit
+    yao6Target: R(34, 5, 180, 1),           // s to fell the guardian
+    yao6Least: R(15, 1, 60, 1),             // s: a faster kill counts as this
   };
 })();

@@ -8,40 +8,40 @@
 // Trigram lines are listed bottom to top: 1 = yang (solid), 0 = yin (broken).
 // hex: the trigram's colour (art bible, 八卦代表色), for its tile and its effects. color: the same hue,
 // light enough for words and lines on a dark panel. Keep any two of either set well apart.
-// {key} in a text is that config.js value, {%key} the same as a percentage, {*key} grown by the
+// {cd} in a text is the skill's cooldown at this moment, {key} that config.js value, {%key} the same as a percentage, {*key} grown by the
 // skill's level: fillText() in hud.js.
 const TRIGRAMS = {
   qian: { key: 'qian', ch: '乾', img: '天', bits: [1, 1, 1], color: '#fff2cc', hex: '#fff2cc', skill: '天行',
     what: '向最近的敵人射出劍氣，直線穿過最多 {qianPierce} 名敵人',
-    when: '每 {qianCd} 秒一次；每第 {qianSureEvery} 次必定暴擊，前一次射完劍尖會亮起',
+    when: '每 {cd} 秒一次；每第 {qianSureEvery} 次必定暴擊，前一次射完劍尖會亮起',
     limit: '{qianRange} 公尺內沒有敵人時不射' },
   xun: { key: 'xun', ch: '巽', img: '風', bits: [0, 1, 1], color: '#27c9a5', hex: '#1fbf9c', skill: '御風',
-    what: '{xunBlades} 枚風刃繞著你旋轉，切過的敵人受傷',
-    when: '常駐；持續移動 {xunFastAfter} 秒後轉得更快',
+    what: '{xunBlades} 枚風刃繞著你旋轉；風圈外有敵人時，甩出一枚飛刃，最多穿過 {xunFlyPierce} 名',
+    when: '旋轉常駐，持續移動 {xunFastAfter} 秒後更快；飛刃每 {cd} 秒一枚',
     limit: '同一敵人每 {xunHitCd} 秒最多受擊一次；停步 {xunSlowAfter} 秒就復原' },
   kan: { key: 'kan', ch: '坎', img: '水', bits: [0, 1, 0], color: '#4c8dff', hex: '#1f5fd6', skill: '流轉',
     what: '從腳下推開一圈水波，命中的敵人移動與出招都慢 {%kanSlow}，持續 {kanSlowTime} 秒',
-    when: '每 {kanCd} 秒一次，{kanRadius} 公尺內有敵人時施放',
+    when: '每 {cd} 秒一次，{kanRadius} 公尺內有敵人時施放',
     limit: '菁英只慢一半，守衛不受影響' },
   gen: { key: 'gen', ch: '艮', img: '山', bits: [0, 0, 1], color: '#9a9086', hex: '#7e7468', skill: '不動',
     what: '在最近的敵人腳下升起岩脊，擋住敵人的箭，也讓小怪繞路',
-    when: '每 {genCd} 秒一次，岩脊持續 {genTime} 秒',
+    when: '每 {cd} 秒一次，岩脊持續 {genTime} 秒',
     limit: '菁英與守衛能穿過；擋不住地面危險區' },
   kun: { key: 'kun', ch: '坤', img: '地', bits: [0, 0, 0], color: '#e09c22', hex: '#d6931f', skill: '厚載',
-    what: '震動身邊 {kunRadius} 公尺的地面；每命中 {kunHealHits} 次，回復最大生命的 {%kunHeal}',
-    when: '每 {kunCd} 秒一次，範圍內有敵人時施放',
+    what: '震動最近敵人腳下 {kunRadius} 公尺的地面；每命中 {kunHealHits} 次，回復最大生命的 {%kunHeal}',
+    when: '每 {cd} 秒一次，範圍內有敵人時施放',
     limit: '每次施放最多計 {kunHealCap} 次命中' },
   zhen: { key: 'zhen', ch: '震', img: '雷', bits: [1, 0, 0], color: '#c45cff', hex: '#a02fdb', skill: '驚雷',
     what: '在蓄力的敵人腳下落雷，再跳向最多 {zhenJumps} 名鄰近的敵人',
-    when: '每 {zhenCd} 秒一次；沒有敵人蓄力時打最近的',
+    when: '每 {cd} 秒一次；沒有敵人蓄力時打最近的',
     limit: '雷圈先亮 {zhenWarn} 秒，跑得快的敵人可能躲開' },
   li: { key: 'li', ch: '離', img: '火', bits: [1, 0, 1], color: '#ff6238', hex: '#f0562b', skill: '燎原',
     what: '朝最近的敵人射出火球，撞到就爆炸，並讓敵人燃燒 {burnTime} 秒',
-    when: '每 {liCd} 秒一次，{liRange} 公尺內有敵人時施放',
+    when: '每 {cd} 秒一次，{liRange} 公尺內有敵人時施放',
     limit: '燃燒只會重新計時，不會疊加' },
   dui: { key: 'dui', ch: '兌', img: '澤', bits: [1, 1, 0], color: '#cfcbea', hex: '#c9c4e6', skill: '匯澤',
     what: '在敵人最密處展開水澤，瞬間把小怪吸到中間；澤內敵人受的直接傷害，有 {%duiShare} 會傳給另一名',
-    when: '每 {duiCd} 秒一次，水澤持續 {duiTime} 秒',
+    when: '每 {cd} 秒一次，水澤持續 {duiTime} 秒',
     limit: '菁英、守衛與衝鋒中的敵人吸不動；澤內只有一名敵人時傳不出去' },
 };
 const TRIGRAM_ORDER = ['qian', 'xun', 'kan', 'gen', 'kun', 'zhen', 'li', 'dui'];
@@ -49,13 +49,21 @@ const TRIGRAM_ORDER = ['qian', 'xun', 'kan', 'gen', 'kun', 'zhen', 'li', 'dui'];
 // Artifacts (GDD ch.05): one a run, no levels, no button. Do its action and every skill casts once.
 const ARTIFACTS = {
   mirror: { key: 'mirror', name: '古鏡', color: '#9fc4e8', deep: '#2f4f78',
-    when: '成功閃過一次攻擊：衝鋒、箭、扇形箭雨或震波', tip: '看準預警，在攻擊碰到你的瞬間閃避',
-    limit: '空閃和穿過敵人身體都不算；齊發後等 {volleyWait} 秒' },
+    when: '成功閃過一次攻擊：衝鋒、箭、扇形箭雨或震波', tip: '衝鋒快來時，閃出紅色預警線就算',
+    limit: '太早閃、空閃和穿過敵人身體都不算；齊發後等 {volleyWait} 秒' },
   seal: { key: 'seal', name: '銅印', color: '#e0a868', deep: '#7a4a22',
     when: '在腳下的圈內守住 {sealStand} 秒', tip: '不用停步，在圈內繞著走就算',
     limit: '圈的半徑 {sealRadius} 公尺，離開就重新計時；齊發後等 {volleyWait} 秒' },
 };
 const ARTIFACT_ORDER = ['mirror', 'seal'];
+
+// Drops that last the run (config.js boost...). Each kind has its own shape, never only a colour.
+const BOOSTS = {
+  speed: { name: '疾風羽', word: '走速', color: '#5fe0c0', per: 'boostSpeed' },
+  magnet: { name: '聚靈石', word: '撿取', color: '#ff8fb0', per: 'boostMagnet' },
+  haste: { name: '流光沙', word: '攻速', color: '#ffd860', per: 'boostHaste' },
+};
+const BOOST_ORDER = ['speed', 'magnet', 'haste'];
 
 // Three of the GDD's six branches per trigram, one taken at levels 3, 5 and 7. Each card: what
 // happens, what triggers it, its limit; name last. others: offered only beside another trigram.
@@ -153,31 +161,26 @@ function worldFor(bits) {
     sky: ['#2a2a3a', '#d0d0e0'], ground: '#e8e8ee', trim: '#b0b0c8', cloud: '#eeeef4', light: '#f4f4ff', fog: '#d4d4e0' };
 }
 
-// The battle record lines (變爻). Each reads only what happened in the fight, never what is held.
-// value(rec) -> number; the score is value / target, and the top score's line flips.
+// The six lines (GDD ch.07). Each reads only what happened in the fight, never what is held.
+// score(rec) is the brightness; shown and why speak of it once the stage is over; how tells the player.
+const partOf = (a, b) => b > 0 ? a / b : 0, pc = v => `${Math.round(v * 100)}%`;
 const YAO_RECORD = [
-  { line: 0, label: '近身擊殺', unit: '名', target: 'yao1Target', value: r => r.closeKills,
-    why: v => `你有 ${v} 名敵人是在身邊 2.6 公尺內擊倒的` },
-  { line: 1, label: '群殺', unit: '名', target: 'yao2Target', value: r => r.burstKills,
-    why: v => `你有 ${v} 名敵人是成群一起倒下的（0.6 秒內 4 名以上）` },
-  { line: 2, label: '閃過衝鋒', unit: '次', target: 'yao3Target', value: r => r.dodgedCharges,
-    why: v => `你閃過了 ${v} 次衝鋒` },
-  { line: 3, label: '持續傷害', unit: '%', target: 'yao4Target', value: r => r.dmgTotal > 0 ? r.dmgDot / r.dmgTotal : 0,
-    fmt: v => Math.round(v * 100), why: v => `你造成的傷害有 ${v}% 是燃燒、水澤與旋風慢慢磨出來的` },
-  { line: 4, label: '擊殺速度', unit: '名/分', target: 'yao5Target', value: r => r.time > 0 ? r.kills / (r.time / 60) : 0,
-    fmt: v => Math.round(v), why: v => `你每分鐘擊倒 ${v} 名敵人` },
-  { line: 5, label: '涉險', unit: '點', target: 'yao6Target', value: r => r.dmgTaken,
-    fmt: v => Math.round(v), why: v => `你承受了 ${v} 點傷害仍撐到最後` },
+  { label: '搶先擊倒', how: '開場 30 秒內多打倒敵人', value: r => partOf(r.kill30, r.spawn30), score: v => v / tune.yao1Target, shown: pc, why: v => `開場 30 秒，你就打倒了 ${pc(v)} 的敵人` },
+  { label: '親手撿取', how: '多撿經驗珠', value: r => partOf(r.xpPicked, r.xpDropped), score: v => v / tune.yao2Target, shown: pc, why: v => `掉落的經驗，你親手撿起了 ${pc(v)}` },
+  { label: '近身擊倒', how: '敵人靠近時打倒牠', value: r => partOf(r.killNear, r.killAll), score: v => v / tune.yao3Target, shown: pc, why: v => `有 ${pc(v)} 的敵人倒在你身邊` },
+  { label: '成功閃避', how: '閃過衝鋒、箭與震波', value: r => r.dodges, score: v => v / tune.yao4Target, shown: v => `${v} 次`, why: v => `你成功閃避了 ${v} 次` },
+  { label: '齊發命中', how: '用道器觸發齊發', value: r => r.volleyHits, score: v => v / tune.yao5Target, shown: v => `${v} 次`, why: v => `你的齊發命中了 ${v} 次` },
+  { label: '速破守衛', how: '守衛登場後快速打倒', value: r => r.bossTime, score: v => v > 0 ? tune.yao6Target / Math.max(tune.yao6Least, v) : 0, shown: v => v > 0 ? `${Math.round(v)} 秒` : '—', why: v => `你只花 ${Math.round(v)} 秒就打倒了守衛` },
 ];
 
-// Exit stories out of 乾為天, by the line that flipped. Original text; no classical line texts.
+// Exit stories out of 乾為天, by the line that flipped (GDD ch.07).
 const EXIT_STORIES = [
-  '你在雲橋上與追兵貼身纏鬥，袖口沾滿它們散出的冷霧。日晷最低的一道刻痕被風吹開，一陣陌生的風把你帶下雲階，那裡的草原只聽風的。',
-  '怪潮一批批在你身邊化成光塵，光塵聚成一團不肯散的火。火光照出一條小路，盡頭是一片營火，許多影子圍著它，等你加入，也等你犯錯。',
-  '金犀一次次從你身側擦過，雲橋上留下兩道焦黑蹄痕。蹄痕積了水，化成一條窄窄的澤徑：走錯一步，就會踩上沉睡巨獸的尾巴。',
-  '你讓火與澤慢慢磨掉敵人，雲層也學著慢慢堆積。走出日影時，天上壓著一片厚雲，悶著，不肯下雨。',
-  '九霄的敵人還沒喘口氣就倒下了。日晷的影子被你的速度推過了頭，指向一座堆滿金光的庭院，那裡寶物多，來搶的人更多。',
-  '你帶著一身傷撐到最後，雲橋外緣在腳下一塊塊剝落。最高那一階裂開了，下一個世界的邊緣正在崩塌，只能往中間走。',
+  '你在開場就清掉前鋒，追兵還沒列陣就潰散。一名逆風而來的使者穿過空門。',
+  '你一路收攏散落的光點。失散的守卒循著光，在橋頭重新合隊。',
+  '你貼著敵群打穿了橋心。雲橋承受不住，裂開後露出深澤上的棧道。',
+  '你一次次閃開重擊，巡天者撞斷橋索。守橋人收起風帆，等下一陣風。',
+  '你的卦技接連齊發，光芒照出了藏在雲中的庫房。',
+  '守衛很快倒下，沒人來得及守住水閘。蓄水從高處湧出。',
 ];
 const LATER_STORY = '影子再轉了一格。前方的世界還在雲裡，這次的路就走到這裡。';
 
