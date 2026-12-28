@@ -52,6 +52,7 @@
     phase3At: R(90, 30, 200, 5),            // s: two-sided encirclement + elite
     eliteAt: R(100, 30, 200, 5),
     archerAt: R(70, 20, 200, 5),
+    spawnSpeed: R(1, 0.2, 5, 0.1),          // times how fast every kind of enemy comes; enemyCap still holds
     enemyCap: R(170, 40, 300, 10),
     hpRamp: R(0.8, 0, 3, 0.05),             // enemy HP grows by this share over a stage
     stage2Hp: R(1.7, 1, 4, 0.05),           // enemy HP multiplier in the second world
@@ -68,7 +69,7 @@
     // (provisional) every enemy's HP below is multiplied by this; the GDD gives no enemy HP. At 3 a
     // chaser has 60, so every opening skill but 巽's (50) fells one with a single hit. It was 7.1
     // until the first playtest: hits felt weak.
-    enemyHpScale: R(3, 1, 20, 0.1),
+    enemyHpScale: R(3, 0.5, 20, 0.1),
     eliteSlowK: R(0.5, 0, 1, 0.05),         // an elite takes this share of a slow; it cannot be pulled
     chaserHp: R(20, 5, 100, 1), chaserSpeed: R(3.0, 1, 7, 0.1), chaserDmg: R(8, 1, 40, 1),
     chargerHp: R(50, 10, 300, 5), chargerSpeed: R(2.3, 0.5, 6, 0.1), chargerDmg: R(18, 1, 60, 1),
@@ -92,6 +93,12 @@
     lvDmg: R(0.2, 0, 1, 0.01),              // added to a skill's own damage at levels 2, 4, 6 and 8
     maxLevel: R(8, 2, 10, 1),               // levels 3, 5 and 7 each take one branch instead
     maxSlots: R(4, 1, 8, 1),
+
+    // ---- Artifacts and the volley (GDD ch.05): do the artifact's action and every skill casts once
+    volley: { value: 'on', options: ['on', 'off'] }, // off: no volley at all, to compare; ?volley=off in the address overrides it
+    volleyWait: R(5, 0, 20, 0.5),           // s after a volley before the next; what you do meanwhile does not count
+    sealStand: R(1.5, 0.3, 5, 0.1),         // s 銅印 asks you to stand still
+    volleyXunCoef: R(0.5, 0.1, 3, 0.05),    // 巽 in a volley: one sweep over its whole circle
 
     // ---- 乾 天行 (sword light through a line of enemies)
     qianCd: R(1.2, 0.2, 4, 0.05), qianCoef: R(1, 0.1, 4, 0.05), qianPierce: R(5, 1, 20, 1), qianRange: R(10, 4, 20, 0.5),

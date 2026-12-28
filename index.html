@@ -46,6 +46,7 @@ let savedTraveler = null;
 try { savedTraveler = localStorage.getItem(TRAVELER_KEY); } catch (e) { /* storage off: nothing is remembered */ }
 const askedTraveler = [params.get('traveler'), savedTraveler].find(v => v === 'm' || v === 'f');
 if (askedTraveler) CONFIG.traveler.value = askedTraveler === 'f' ? 2 : 1;
+if (CONFIG.volley.options.includes(params.get('volley'))) CONFIG.volley.value = params.get('volley'); // ?volley=off: play without it
 function setTraveler(v) { // 1: the man, 2: the woman; looks only
   if (CONFIG.traveler.value === v) return;
   CONFIG.traveler.value = v; sfx('pick');
@@ -208,7 +209,12 @@ function startAudio() {
   if (audio.ac.state === 'suspended') audio.ac.resume();
 }
 function setMuted(m) { muted = m; if (audio) audio.out.gain.value = m ? 0 : tune.volume; }
-addEventListener('tune', () => setMuted(muted)); // the tweak panel (an add-on), when added, moved a value: the volume follows
+let fieldHpScale = null; // the enemyHpScale the enemies on the field were made with
+addEventListener('tune', () => { // the tweak panel, never in a shared build, moved a value
+  setMuted(muted);
+  if (fieldHpScale !== null && state && tune.enemyHpScale !== fieldHpScale) rescaleHp(tune.enemyHpScale / fieldHpScale);
+  fieldHpScale = tune.enemyHpScale;
+});
 function tone(freq, dur, type = 'square', vol = 0.3, slide = 0) {
   if (!audio || muted) return;
   const t = audio.ac.currentTime, o = audio.ac.createOscillator(), g = audio.ac.createGain();
@@ -253,6 +259,7 @@ function sfx(name) {
     case 'wave': tone(60, 0.5, 'sine', 0.2, 0.6); break;
     case 'clear': [392, 523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.3, 'triangle', 0.12), i * 110)); break;
     case 'flip': tone(220, 0.6, 'sine', 0.14, 2); break;
+    case 'volley': [587, 880, 1175].forEach((f, i) => setTimeout(() => tone(f, 0.3, 'sine', 0.13), i * 35)); noise(0.18, 0.08, 4200, 0.8); break;
     case 'pick': tone(660, 0.1, 'triangle', 0.1); break;
   }
 }
@@ -288,15 +295,16 @@ function applyCard(c) {
 }
 
 // ---- Scenes ---------------------------------------------------------------------------
-let scene, state, pickSel = 0, LV = null, SETTLE = null;
+let scene, state, artSel = Math.max(0, ARTIFACT_ORDER.indexOf(params.get('art'))), pickSel = 0, LV = null, SETTLE = null;
+let artAt = artSel; // the box under the cursor on the artifact screen
 function reset() {
   seedUsed = Number(params.get('seed')) || CONFIG.seed;
   seed = seedUsed;
   // state.gained: what this run gained or learned, the high the ending shows.
   state = { t: 0, score: 0, gained: '' };
-  newRun(TRIGRAM_ORDER[pickSel]);
+  newRun(TRIGRAM_ORDER[pickSel], ARTIFACT_ORDER[artSel]);
 }
-function beginRun(key) { seed = seedUsed; state = { t: 0, score: 0, gained: '' }; newRun(key); scene = 'play'; events.push({ type: 'start', key }); }
+function beginRun(key) { seed = seedUsed; state = { t: 0, score: 0, gained: '' }; newRun(key, ARTIFACT_ORDER[artSel]); scene = 'play'; events.push({ type: 'start', key, art: ARTIFACT_ORDER[artSel] }); }
 const scenes = {
   figures: {
     update(dt) { uiT += dt; },
@@ -309,23 +317,38 @@ const scenes = {
     },
     draw() { renderMenuView(); drawTitle(); },
   },
-  traveler: { // first choice: who walks; then pick: the first trigram
+  traveler: { // first choice: who walks; then artifact, then pick: the first trigram
     update(dt) {
       uiT += dt;
       if (navX()) setTraveler(tune.traveler === 2 ? 1 : 2);
       let go = confirmKey();
       for (const p of touch.taps) for (const b of travelerBoxes()) if (inBox(p, b)) { setTraveler(b.v); go = true; }
       touch.taps.length = 0;
-      if (go) scene = 'pick';
+      if (go) scene = 'artifact';
     },
     draw() { renderMenuView(); drawPortraits(travelerBoxes(), uiT); drawTraveler(); },
+  },
+  artifact: { // the last box picks one at random; by the moment of the press, as rng() belongs to the run
+    update(dt) {
+      uiT += dt;
+      const n = ARTIFACT_ORDER.length, nx = navX();
+      if (nx) { artAt = (artAt + nx + n + 1) % (n + 1); sfx('pick'); }
+      if (pressed('Escape') || pressed('PadY') || touch.taps.some(p => inBox(p, BACK_BTN))) { scene = 'traveler'; touch.taps.length = 0; return; }
+      let go = confirmKey();
+      for (const p of touch.taps) for (const [i, b] of artifactBoxes().entries()) if (inBox(p, b)) { artAt = i; go = true; }
+      touch.taps.length = 0;
+      if (!go) return;
+      artSel = artAt < n ? artAt : Math.floor(clock.now() * 1000) % n;
+      sfx('pick'); scene = 'pick';
+    },
+    draw() { renderMenuView(); drawArtifact(artAt); },
   },
   pick: {
     update(dt) {
       uiT += dt;
       const nx = navX(), ny = navY();
       if (nx || ny) { pickSel = (pickSel + nx + ny * 4 + 8) % 8; sfx('pick'); }
-      if (pressed('Escape') || pressed('PadY') || touch.taps.some(p => inBox(p, BACK_BTN))) { scene = 'traveler'; touch.taps.length = 0; return; }
+      if (pressed('Escape') || pressed('PadY') || touch.taps.some(p => inBox(p, BACK_BTN))) { scene = 'artifact'; touch.taps.length = 0; return; }
       for (const p of touch.taps) for (const [i, b] of pickBoxes().entries()) if (inBox(p, b)) { pickSel = i; beginRun(b.key); touch.taps.length = 0; return; }
       touch.taps.length = 0;
       if (confirmKey()) beginRun(TRIGRAM_ORDER[pickSel]);
@@ -387,14 +410,14 @@ const scenes = {
   over: {
     update(dt) {
       uiT += dt;
-      if (pressed('KeyR') || pressed('Enter') || pressed('PadA') || touch.taps.length) { touch.taps.length = 0; scene = 'pick'; }
+      if (pressed('KeyR') || pressed('Enter') || pressed('PadA') || touch.taps.length) { touch.taps.length = 0; scene = 'artifact'; }
     },
     draw() { renderWorld(); drawJourney('生命歸零', '這一關的路不算數：本關不翻爻', false); },
   },
   results: {
     update(dt) {
       uiT += dt;
-      if (pressed('Enter') || pressed('KeyR') || pressed('PadA') || touch.taps.length) { touch.taps.length = 0; scene = 'pick'; }
+      if (pressed('Enter') || pressed('KeyR') || pressed('PadA') || touch.taps.length) { touch.taps.length = 0; scene = 'artifact'; }
     },
     draw() { renderWorld(); drawJourney('兩關走完', `${state.path.map(e => e.toName).join(' → ')}：路還在往下翻`, true); },
   },
@@ -521,6 +544,12 @@ function renderWorld() {
     } else if (f.type === 'quake') {
       const m = F.zone.get(G.disc), r = f.r * (0.5 + 0.5 * Math.min(1, k * 3)); m.position.set(f.x, 0.05, f.z); m.scale.set(r, 1, r);
       m.material.color.set('#e8c860'); m.material.opacity = 0.75 * (1 - k) * fa;
+    } else if (f.type === 'volley') { // the volley: one short gold halo at your feet, under every warning
+      const r = q(0.7 + (f.r - 0.7) * k), m = F.friendly.get(ringGeo(r - 0.25, r)); m.position.set(cx, 0.09, cz);
+      m.material.color.set('#ffe08a'); m.material.opacity = 0.85 * (1 - k) * fa;
+    } else if (f.type === 'sweep') { // 巽 in a volley: the blades sweep outward
+      const r = q(0.6 + (f.r - 0.6) * k), m = F.friendly.get(ringGeo(Math.max(0, r - 0.5), r)); m.position.set(f.x, 0.5, f.z);
+      m.material.color.set('#6fd6a8'); m.material.opacity = 0.7 * (1 - k * 0.6) * fa;
     } else if (f.type === 'zmark') {
       const m = F.friendly.get(ringGeo(f.r - 0.12, f.r)); m.position.set(f.x, 0.08, f.z); m.material.color.set('#b07cf0'); m.material.opacity = 0.9 * fa;
       const o = F.friendly.get(G.disc); o.position.set(f.x, 0.07, f.z); o.scale.set(f.r * k, 1, f.r * k); o.material.color.set('#b07cf0'); o.material.opacity = 0.3 * fa;
@@ -654,7 +683,7 @@ window.game = {
   },
 };
 
-reset();
+reset(); fieldHpScale = tune.enemyHpScale;
 scene = params.get('scene') || 'title';
 if (!scenes[scene]) scene = 'title';
 last = clock.now();

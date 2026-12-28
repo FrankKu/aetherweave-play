@@ -43,6 +43,17 @@ const TRIGRAMS = {
 };
 const TRIGRAM_ORDER = ['qian', 'xun', 'kan', 'gen', 'kun', 'zhen', 'li', 'dui'];
 
+// Artifacts (GDD ch.05): one a run, no levels, no button. Do its action and every skill casts once.
+const ARTIFACTS = {
+  mirror: { key: 'mirror', name: '古鏡', color: '#9fc4e8', deep: '#2f4f78',
+    when: '成功閃過一次攻擊：衝鋒、箭、扇形箭雨或震波', tip: '看準預警，在攻擊碰到你的瞬間閃避',
+    limit: '空閃和穿過敵人身體都不算；齊發後等 {volleyWait} 秒' },
+  seal: { key: 'seal', name: '銅印', color: '#e0a868', deep: '#7a4a22',
+    when: '站定 {sealStand} 秒', tip: '找安全的空檔停下腳步',
+    limit: '移動或閃避會重新計時；齊發後等 {volleyWait} 秒' },
+};
+const ARTIFACT_ORDER = ['mirror', 'seal'];
+
 // Three of the GDD's six branches per trigram, one taken at levels 3, 5 and 7. Each card: what
 // happens, what triggers it, its limit; name last. others: offered only beside another trigram.
 const BRANCHES = {
@@ -74,7 +85,7 @@ const BRANCHES = {
   zhen: [
     { id: 'zhen_more', name: '連雷', what: '落雷最多再多跳 {zhenJumpsUp} 名敵人', when: '驚雷命中時', limit: '不會跳回已命中的敵人' },
     { id: 'zhen_crit', name: '雷鳴', what: '追加一道落雷，傷害 {%zhenCritCoef}', when: '任何卦技的直接攻擊暴擊時', limit: '每 {zhenCritEvery} 秒最多一次；追加的雷不會暴擊' },
-    { id: 'zhen_dodge', name: '驚動', what: '對最近的敵人追加一道落雷，傷害 {%zhenDodgeCoef}', when: '成功閃過攻擊時', limit: '每次閃避最多一道，空閃沒有' },
+    { id: 'zhen_dodge', name: '驚動', what: '對最近的敵人追加一道落雷，傷害 {%zhenDodgeCoef}', when: '成功閃過攻擊時', limit: '每次閃避最多一道；空閃和穿過敵人身體都不算' },
   ],
   li: [
     { id: 'li_big', name: '普照', what: '火球爆炸半徑由 {liRadius} 公尺擴大到 {liRadiusUp} 公尺', when: '燎原每次爆炸', limit: '傷害不變' },

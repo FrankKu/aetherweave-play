@@ -89,6 +89,7 @@ function drawHud() {
   }
   text(`Lv ${state.level}`, 240 * U, 84 * U, 17 * U, GOLD, 'left');
   if (state.lawOn) text('天行健', 26, 106 * U, 16 * U, '#ffe7a0', 'left');
+  drawArtifactHud(12, 14 + 104 * U + 8, 76 * U, 88 * U, U);
   // Centre: time or guardian.
   if (state.phase === 'horde') {
     panel(W / 2 - 90, 12, 180, 52 * U);
@@ -124,7 +125,9 @@ function drawHud() {
       const k = clamp(s.cd / s.cdMax, 0, 1);
       if (k > 0) { ctx.fillStyle = 'rgba(10,8,20,0.5)'; ctx.beginPath(); ctx.moveTo(x + sw / 2, y0 + sw / 2); ctx.arc(x + sw / 2, y0 + sw / 2, sw * 0.46, -Math.PI / 2, -Math.PI / 2 + k * TAU); ctx.closePath(); ctx.fill(); }
     }
-    ctx.strokeStyle = T.color; ctx.lineWidth = 2; roundRect(x + 1, y0 + 1, sw - 2, sw - 2, 10); ctx.stroke();
+    const vk = s.volleyAt === undefined ? 0 : clamp(1 - (state.t - s.volleyAt) / 0.4, 0, 1); // lit when a volley cast it
+    if (vk > 0) { ctx.fillStyle = `rgba(255,224,138,${0.5 * vk})`; roundRect(x, y0, sw, sw, 10); ctx.fill(); }
+    ctx.strokeStyle = vk > 0 ? '#ffe08a' : T.color; ctx.lineWidth = 2 + 3 * vk; roundRect(x + 1, y0 + 1, sw - 2, sw - 2, 10); ctx.stroke();
   }
   // Opening banner: 世界名｜當地法則｜可行動作.
   const bt = state.banner;
@@ -163,6 +166,35 @@ function drawHud() {
   if (state.hurtFlash > 0) edgeGlow(`rgba(255,40,30,${0.45 * state.hurtFlash})`);
   if (state.dodgeFlash > 0) edgeGlow(`rgba(160,230,255,${0.3 * state.dodgeFlash})`);
   if (touchMode) drawTouch();
+}
+// The artifact, drawn: 古鏡 a round mirror, 銅印 a square seal with its knob.
+function drawArtifactIcon(cx, cy, s, key) {
+  const A = ARTIFACTS[key];
+  ctx.lineWidth = Math.max(2, s * 0.09); ctx.strokeStyle = A.color; ctx.fillStyle = A.deep;
+  if (key === 'mirror') {
+    ctx.beginPath(); ctx.arc(cx, cy, s * 0.5, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = A.color; ctx.globalAlpha *= 0.55; ctx.beginPath(); ctx.arc(cx, cy, s * 0.32, 0, TAU); ctx.fill(); ctx.globalAlpha /= 0.55;
+    ctx.strokeStyle = '#f4fbff'; ctx.lineWidth = Math.max(2, s * 0.07); ctx.beginPath(); ctx.moveTo(cx - s * 0.16, cy + s * 0.04); ctx.lineTo(cx + s * 0.06, cy - s * 0.18); ctx.stroke();
+  } else {
+    roundRect(cx - s * 0.16, cy - s * 0.52, s * 0.32, s * 0.34, s * 0.1); ctx.fill(); ctx.stroke();
+    roundRect(cx - s * 0.44, cy - s * 0.18, s * 0.88, s * 0.62, s * 0.08); ctx.fill(); ctx.stroke();
+    ctx.lineWidth = Math.max(2, s * 0.06); ctx.strokeRect(cx - s * 0.26, cy - s * 0.02, s * 0.52, s * 0.3);
+  }
+}
+// Its place in the HUD. The ring outside fills as the action is done, and pulses while a volley is
+// held; during the wait the icon goes dark and the ring runs down.
+function drawArtifactHud(x, y, w, h, U) {
+  const a = state.art, A = ARTIFACTS[a.key], off = tune.volley !== 'on', waiting = a.wait > 0, cx = x + w / 2, cy = y + w * 0.47, r = w * 0.38;
+  panel(x, y, w, h);
+  ctx.globalAlpha = off || waiting ? 0.3 : 1; drawArtifactIcon(cx, cy, w * 0.42, a.key); ctx.globalAlpha = 1;
+  const arc = (k, c, lw) => { ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(k, 0, 1)); ctx.stroke(); };
+  arc(1, 'rgba(255,255,255,0.18)', 5 * U);
+  if (!off) {
+    if (waiting) arc(a.wait / tune.volleyWait, 'rgba(190,184,210,0.55)', 5 * U);
+    else if (a.held) arc(1, '#ffe08a', (6 + 2 * Math.sin(state.t * 12)) * U);
+    else if (a.key === 'seal') arc(a.t / tune.sealStand, '#ffe08a', 5 * U);
+  }
+  text(off ? '齊發關閉' : waiting ? `等待 ${Math.ceil(a.wait)}` : a.held ? '待發' : A.name, cx, y + h - 11 * U, 13 * U, off || waiting ? '#a8a0b8' : a.held ? '#ffe08a' : PAPER);
 }
 function edgeGlow(c) {
   const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.85);
@@ -248,6 +280,28 @@ function drawTitle() {
   ctx.globalAlpha = blink; text(touchMode ? '點一下開始' : 'Enter／點擊 開始', W / 2, H - 40, 26, '#fff'); ctx.globalAlpha = 1;
   drawFsBtn(616);
 }
+function artifactBoxes() { // the artifacts, then a random one
+  const n = ARTIFACT_ORDER.length + 1, w = 370, h = 492, g = 28, x0 = W / 2 - (n * w + (n - 1) * g) / 2;
+  return Array.from({ length: n }, (_, i) => ({ x: x0 + i * (w + g), y: 110, w, h }));
+}
+function drawArtifact(sel) {
+  ctx.fillStyle = 'rgba(16,12,30,0.6)'; ctx.fillRect(0, 0, W, H);
+  text('選一件道器：做到它要求的動作，所有卦技立刻各放一次', W / 2 + 60, 54, 26, GOLD);
+  panel(BACK_BTN.x, BACK_BTN.y, BACK_BTN.w, BACK_BTN.h, 0.7); text('← 換行旅者', BACK_BTN.x + BACK_BTN.w / 2, BACK_BTN.y + BACK_BTN.h / 2, 20, PAPER);
+  for (const [i, b] of artifactBoxes().entries()) {
+    const A = ARTIFACTS[ARTIFACT_ORDER[i]], on = i === sel, c = A ? A.color : '#c8b8e8', mx = b.x + b.w / 2;
+    ctx.fillStyle = 'rgba(28,22,44,0.92)'; roundRect(b.x, b.y, b.w, b.h, 14); ctx.fill();
+    ctx.strokeStyle = on ? '#fff2c0' : c; ctx.lineWidth = on ? 5 : 2; roundRect(b.x, b.y, b.w, b.h, 14); ctx.stroke();
+    if (!A) { text('？', mx, b.y + 100, 90, c); text('隨機', mx, b.y + 196, 34, c); para('從左邊兩件道器裡隨機帶一件', b.x + 24, b.y + 250, b.w - 48, 21, '#e8e2f2', 1.45, 'center'); continue; }
+    drawArtifactIcon(mx, b.y + 96, 110, A.key);
+    text(A.name, mx, b.y + 196, 34, c);
+    let y = b.y + 246;
+    for (const [label, body, col] of [['觸發條件', A.when, PAPER], ['怎麼用', A.tip, PAPER], ['限制', A.limit, '#e8dcc8']]) {
+      text(label, b.x + 24, y, 17, '#c8b8e8', 'left'); y = para(fillText(body), b.x + 24, y + 26, b.w - 48, 20, col, 1.35) + 8;
+    }
+  }
+  text(touchMode ? '點一件道器' : '左右鍵或 A、D 選擇，Enter／空白鍵確定；也可用滑鼠點選；Esc 換行旅者', W / 2, H - 58, 18, '#d8d0e8');
+}
 function pickBoxes() {
   const cols = 4, w = 280, h = 232 * (UIS > 1 ? 1.12 : 1), gx = 18, gy = 18, x0 = W / 2 - (cols * w + (cols - 1) * gx) / 2, y0 = 100;
   return TRIGRAM_ORDER.map((k, i) => ({ key: k, x: x0 + (i % cols) * (w + gx), y: y0 + Math.floor(i / cols) * (h + gy), w, h }));
@@ -276,8 +330,8 @@ function drawTraveler() {
 }
 function drawPick(sel) {
   ctx.fillStyle = 'rgba(16,12,30,0.6)'; ctx.fillRect(0, 0, W, H);
-  text('選一種卦技，踏上九霄天域的雲橋', W / 2, 54, 30, GOLD);
-  panel(BACK_BTN.x, BACK_BTN.y, BACK_BTN.w, BACK_BTN.h, 0.7); text('← 換行旅者', BACK_BTN.x + BACK_BTN.w / 2, BACK_BTN.y + BACK_BTN.h / 2, 20, PAPER);
+  text(`道器 ${ARTIFACTS[ARTIFACT_ORDER[artSel]].name}　選一種卦技，踏上九霄天域的雲橋`, W / 2 + 60, 54, 28, GOLD);
+  panel(BACK_BTN.x, BACK_BTN.y, BACK_BTN.w, BACK_BTN.h, 0.7); text('← 換道器', BACK_BTN.x + BACK_BTN.w / 2, BACK_BTN.y + BACK_BTN.h / 2, 20, PAPER);
   for (const [i, b] of pickBoxes().entries()) {
     const T = TRIGRAMS[b.key], on = i === sel;
     ctx.fillStyle = 'rgba(28,22,44,0.92)'; roundRect(b.x, b.y, b.w, b.h, 12); ctx.fill();
@@ -289,7 +343,7 @@ function drawPick(sel) {
     text(T.img, b.x + 112, b.y + 68, 17, '#c8c0d8', 'left');
     para(fillText(T.what), b.x + 14, b.y + 108, b.w - 28, 16 * (UIS > 1 ? 1.12 : 1), '#e8e2f2', 1.4);
   }
-  text(touchMode ? '點一張卡開始' : '方向鍵或 WASD 選擇，Enter／空白鍵開始；也可用滑鼠點選；Esc 換行旅者', W / 2, H - 26, 18, '#d8d0e8');
+  text(touchMode ? '點一張卡開始' : '方向鍵或 WASD 選擇，Enter／空白鍵開始；也可用滑鼠點選；Esc 換道器', W / 2, H - 26, 18, '#d8d0e8');
 }
 function drawPause() {
   ctx.fillStyle = 'rgba(10,8,20,0.6)'; ctx.fillRect(0, 0, W, H);
@@ -359,7 +413,7 @@ function drawJourney(title, sub, won) {
   }
   if (!won && state.stage) { text(`倒在 ${hexName(state.hex)} · ${state.world.name}，本關不翻爻`, 200, y + 10, 18, '#ffb0a0', 'left'); y += 40; }
   const held = state.skills.map(s => `${TRIGRAMS[s.key].ch}${TRIGRAMS[s.key].skill} Lv${s.lv}`).join('、');
-  text(`卦技：${held}`, 120, H - 110, 18, '#e8e2f2', 'left');
+  text(`道器：${ARTIFACTS[state.art.key].name}（${tune.volley === 'on' ? `齊發 ${state.volleyN} 次` : '齊發關閉'}）　卦技：${held}`, 120, H - 110, 18, '#e8e2f2', 'left');
   text(`擊倒 ${state.kills}　等級 ${state.level}　時間 ${fmtTime(state.totalTime)}　種子 ${seedUsed}`, 120, H - 80, 18, '#c8c0d8', 'left');
   const blink = 0.65 + 0.35 * Math.sin(uiT * 4); ctx.globalAlpha = blink;
   text(touchMode ? '點一下：再開一局' : 'Enter／R：再開一局', W / 2, H - 34, 24, GOLD); ctx.globalAlpha = 1;

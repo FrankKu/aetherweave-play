@@ -17,14 +17,15 @@ const skill = (k) => state.skills.find(s => s.key === k);
 const br = (id) => state.skills.some(s => s.br[id]);
 
 // ---- New run / new stage ------------------------------------------------------------------
-function newRun(firstKey) {
+function newRun(firstKey, artKey) {
   state.stage = 0; state.hex = [1, 1, 1, 1, 1, 1]; state.path = [];
   state.skills = [{ key: firstKey, lv: 1, cd: 0.6, br: {} }];
   state.level = 1; state.xp = 0; state.need = xpNeed(1); state.pending = 0;
   state.kills = 0; state.totalTime = 0;
+  state.art = { key: artKey, t: 0, wait: 0, held: false }; state.volleyN = 0; state.volleySeen = false;
   state.player = { x: 0, z: 5, px: 0, pz: 5, face: Math.PI, hp: tune.playerHp, maxHp: tune.playerHp, shield: 0,
     inv: 0, hurt: 0, dash: 0, dx: 0, dz: 0, charges: tune.dodgeCharges, rech: 0, moveT: 0, stopT: 0, fast: false,
-    critBolt: 0, dodgeBolt: false, bladeA: 0, dodgeN: 0, dodged: [], moving: false };
+    critBolt: 0, bladeA: 0, dodgeN: 0, dodgeOk: false, moving: false };
   startStage(1);
 }
 function xpNeed(L) { return Math.round(tune.xpBase + tune.xpLin * (L - 1) + tune.xpQuad * (L - 1) * (L - 1)); }
@@ -36,12 +37,13 @@ function startStage(n) {
   state.fx = []; state.pools = []; state.gusts = []; state.ridge = null; state.queue = []; state.deaths = []; state.nums = []; state.pops = []; state.hazards = []; state.toasts = []; state.banner = 0;
   state.spawn = { chaser: 0.5, charger: 0, archer: 0, elite: false, boss: false, minion: 0, minionA: 0 };
   state.shadowA0 = rng() * TAU; state.bossId = -1;
-  state.rec = { kills: 0, closeKills: 0, burstKills: 0, dodgedCharges: 0, dmgDot: 0, dmgTotal: 0, dmgTaken: 0, time: 0,
+  state.rec = { kills: 0, closeKills: 0, burstKills: 0, dodgedCharges: 0, dodges: 0, volleys: 0, volleyHits: 0, dmgDot: 0, dmgTotal: 0, dmgTaken: 0, time: 0,
     byKind: { chaser: 0, charger: 0, archer: 0, elite: 0, boss: 0 }, archerBy: { direct: 0, proc: 0, dot: 0 } };
   state.killTimes = []; state.linkSeen = state.linkSeen || {}; state.linkLast = {};
   const p = state.player;
   if (n > 1) { p.hp = Math.min(p.maxHp, p.hp + p.maxHp * tune.clearHeal); p.x = 0; p.z = 5; p.px = 0; p.pz = 5; }
   p.charges = dodgeMax(); p.inv = 0; p.dash = 0;
+  Object.assign(state.art, { t: 0, wait: 0, held: false });
   state.wind = { t: tune.windEvery * 0.6, on: 0, dir: 0, warn: 0 };
   state.clouds = [];
   if (state.law === 'cloud') for (let i = 0; i < 3; i++) state.clouds.push({ x: (rng() - 0.5) * 30, z: (rng() - 0.5) * 30, vx: (rng() - 0.5) * 2.4, vz: (rng() - 0.5) * 2.4, r: 5 });
@@ -169,9 +171,11 @@ function spawnEnemy(kind, a, rOff = 0) {
   return e;
 }
 
+function rescaleHp(k) { for (const e of state.enemies) { e.hp *= k; e.maxHp *= k; } } // the panel moved enemyHpScale: those on the field too
+
 function spawner(dt) {
   const t = state.stageT, S = state.spawn;
-  const rate = (state.stage > 1 ? tune.stage2Rate : 1) * (state.law === 'plenty' ? tune.plentyCount : 1);
+  const rate = tune.spawnSpeed * (state.stage > 1 ? tune.stage2Rate : 1) * (state.law === 'plenty' ? tune.plentyCount : 1);
   const alive = state.enemies.length;
   const gates = liveGates();
   const pick = () => gates[Math.floor(rng() * gates.length)] ?? shadowAngle();
@@ -205,17 +209,17 @@ function spawner(dt) {
       events.push({ type: 'boss' });
     }
   } else if (state.phase === 'boss') {
-    S.minion -= dt;
+    S.minion -= dt * tune.spawnSpeed;
     if (S.minion <= 0 && alive < 60) { S.minion += tune.bossMinionEvery; const a = pick(); spawnEnemy('chaser', a); spawnEnemy('chaser', a + 0.08); }
-    S.minionA -= dt;
+    S.minionA -= dt * tune.spawnSpeed;
     if (S.minionA <= 0 && alive < 60) { S.minionA += 12; spawnEnemy('archer', pick()); }
   }
 }
 
-// len and w feed the dodge credit (inLane). drawLen and drawW are the reach of the hit test, which
-// the warning draws, so its red line shows exactly where the attack lands.
-function hazardLane(e, len, w, dur, kind, drawLen, drawW) {
-  const hz = { type: 'lane', x: e.x, z: e.z, dx: e.dirX, dz: e.dirZ, len, w, drawLen, drawW, t: 0, dur, owner: e.id, kind };
+// drawLen and drawW are the reach of the hit test, which the warning draws, so its red line shows
+// exactly where the attack lands.
+function hazardLane(e, dur, kind, drawLen, drawW) {
+  const hz = { type: 'lane', x: e.x, z: e.z, dx: e.dirX, dz: e.dirZ, drawLen, drawW, t: 0, dur, owner: e.id, kind };
   state.hazards.push(hz); return hz;
 }
 
@@ -241,7 +245,7 @@ function updateEnemy(e, dt) {
       if (d > keep + 1) { mx = dx / d; mz = dz / d; } else if (d < keep - 1.5) { mx = -dx / d; mz = -dz / d; } else { mx = -dz / d * side; mz = dx / d * side; }
       if (e.st <= 0 && d < keep + 4) {
         e.mode = 'aim'; e.st = tune.archerAim; e.dirX = dx / d; e.dirZ = dz / d;
-        e.hz = hazardLane(e, 14, 0.55, tune.archerAim, 'bolt', 14, 1.1);
+        e.hz = hazardLane(e, tune.archerAim, 'bolt', 14, 1.1);
       }
     } else if (e.mode === 'aim') {
       if (e.hz) { e.hz.x = e.x; e.hz.z = e.z; }
@@ -257,7 +261,7 @@ function updateEnemy(e, dt) {
       mx = dx / d; mz = dz / d;
       if (d < tune.chargeRange + (k === 'elite' ? 2 : 0) && e.st <= 0) {
         e.mode = 'wind'; e.st = windup; e.dirX = dx / d; e.dirZ = dz / d; e.credit = false; e.hitP = false;
-        e.hz = hazardLane(e, cdist + e.r, e.r * 2 + 0.6, windup, 'charge', cdist + e.r + 0.45, (e.r + 0.45) * 2); sfx('warn');
+        e.hz = hazardLane(e, windup, 'charge', cdist + e.r + 0.45, (e.r + 0.45) * 2); sfx('warn');
       }
     } else if (e.mode === 'wind') {
       e.yaw = Math.atan2(e.dirX, e.dirZ);
@@ -266,7 +270,7 @@ function updateEnemy(e, dt) {
       const step = tune.chargeSpeed * (k === 'elite' ? 1.1 : 1) * dt;
       e.x += e.dirX * step; e.z += e.dirZ * step; e.left -= step;
       if (dist2(e.x, e.z, p.x, p.z) < (e.r + 0.45) ** 2 && !e.hitP) {
-        if (p.inv > 0 && p.dash > -tune.dodgeInvuln) { e.credit = true; dodgeSuccess(e); }
+        if (p.inv > 0 && p.dash > -tune.dodgeInvuln) { e.credit = true; dodgeSuccess(); }
         else if (hurt(e.dmg, e.kind)) e.hitP = true;
       }
       if (pushOffRidge(e) || e.left <= 0 || Math.hypot(e.x, e.z) > state.radius - 0.5) {
@@ -278,7 +282,7 @@ function updateEnemy(e, dt) {
     } else if (e.mode === 'rest') { if (e.st <= 0) { e.mode = 'move'; e.st = 0.6 + rng() * 0.8; } }
     if (e.mode === 'move' && k === 'elite' && e.combo === 1 && e.st <= 0) {
       e.mode = 'wind'; e.st = 0.7; e.dirX = dx / d; e.dirZ = dz / d; e.credit = false; e.hitP = false;
-      e.hz = hazardLane(e, cdist + e.r, e.r * 2 + 0.6, 0.7, 'charge', cdist + e.r + 0.45, (e.r + 0.45) * 2); sfx('warn');
+      e.hz = hazardLane(e, 0.7, 'charge', cdist + e.r + 0.45, (e.r + 0.45) * 2); sfx('warn');
     }
   } else if (k === 'boss') updateBoss(e, dt, dx, dz, d);
   // Wind law moves everyone.
@@ -293,10 +297,9 @@ function updateEnemy(e, dt) {
   if (e.mode !== 'charge') pushOffRidge(e);
   clampToField(e, 0.3);
   if (e.hz && (e.mode === 'wind' || e.mode === 'aim')) { e.hz.x = e.x; e.hz.z = e.z; } // drawn into a pool, its warning comes along
-  // Contact.
+  // Contact. Dashing through a body does no harm, and is no successful dodge.
   if (e.mode !== 'charge' && e.touch <= 0 && dist2(e.x, e.z, p.x, p.z) < (e.r + 0.42) ** 2) {
-    if (p.inv > 0 && p.dash > -tune.dodgeInvuln) dodgeSuccess(e);
-    else if (hurt(e.dmg * (k === 'boss' ? 1 : 1), e.kind)) e.touch = 0.7;
+    if (hurt(e.dmg, e.kind)) e.touch = 0.7;
   }
 }
 
@@ -309,7 +312,7 @@ function updateBoss(e, dt, dx, dz, d) {
     if (e.st <= 0) {
       const atk = BOSS_ATTACKS[e.atk % 3]; e.atk += 1 + (rng() < 0.3 ? 1 : 0);
       e.dirX = dx / d; e.dirZ = dz / d; e.yaw = Math.atan2(dx, dz); e.credit = false; e.hitP = false;
-      if (atk === 'charge') { e.mode = 'bwind'; e.st = tune.bossWindup; e.hz = hazardLane(e, 16, 3.2, tune.bossWindup, 'charge', 16 + e.r + 1.2, (e.r + 1.2) * 2); }
+      if (atk === 'charge') { e.mode = 'bwind'; e.st = tune.bossWindup; e.hz = hazardLane(e, tune.bossWindup, 'charge', 16 + e.r + 1.2, (e.r + 1.2) * 2); }
       else if (atk === 'fan') {
         e.mode = 'bfan'; e.st = 1.3;
         e.hz = { type: 'wedge', x: e.x, z: e.z, dir: Math.atan2(dx, dz), arc: tune.fanAngle * Math.PI / 180, r: tune.fanRange, t: 0, dur: 1.3, owner: e.id };
@@ -326,7 +329,7 @@ function updateBoss(e, dt, dx, dz, d) {
   } else if (e.mode === 'bcharge') {
     const s = 18 * dt; e.x += e.dirX * s; e.z += e.dirZ * s; e.left -= s;
     if (dist2(e.x, e.z, p.x, p.z) < (e.r + 1.2) ** 2 && !e.hitP) {
-      if (p.inv > 0 && p.dash > -tune.dodgeInvuln) { e.credit = true; dodgeSuccess(e); } else if (hurt(tune.bossChargeDmg, 'boss')) e.hitP = true;
+      if (p.inv > 0 && p.dash > -tune.dodgeInvuln) { e.credit = true; dodgeSuccess(); } else if (hurt(tune.bossChargeDmg, 'boss')) e.hitP = true;
     }
     if (e.left <= 0 || Math.hypot(e.x, e.z) > state.radius - 1) {
       removeHz(e);
@@ -337,7 +340,7 @@ function updateBoss(e, dt, dx, dz, d) {
     if (e.st <= 0) {
       const hz = e.hz, a = Math.atan2(p.x - hz.x, p.z - hz.z), dd = Math.hypot(p.x - hz.x, p.z - hz.z);
       if (state.ridge && ridgeBetween(state.ridge, hz.x, hz.z, p.x, p.z)) ridgeStops(e); // the rock stops his arrows
-      else if (dd < hz.r && Math.abs(angDiff(a, hz.dir)) < hz.arc / 2) { if (p.inv > 0 && p.dash > -tune.dodgeInvuln) dodgeSuccess(null); else hurt(tune.bossFanDmg, 'boss'); }
+      else if (dd < hz.r && Math.abs(angDiff(a, hz.dir)) < hz.arc / 2) { if (p.inv > 0 && p.dash > -tune.dodgeInvuln) dodgeSuccess(); else hurt(tune.bossFanDmg, 'boss'); }
       for (let i = 0; i < 26; i++) { // the arrows land
         const aa = hz.dir + (rng() - 0.5) * hz.arc, rr = 1.5 + rng() * (hz.r - 1.5);
         state.fx.push({ type: 'rain', x: hz.x + Math.sin(aa) * rr, z: hz.z + Math.cos(aa) * rr, t: 0, dur: 0.35 + rng() * 0.2 });
@@ -366,6 +369,8 @@ const critChance = () => tune.baseCrit + (br('qian_crit') ? tune.qianCritUp : 0)
 // critical; bolt an added lightning bolt, the one added hit 附火 lets set fire.
 function damage(e, amt, o) {
   if (e.dead) return;
+  const v = o.volley || curVolley;
+  if (v && !v.hit) { v.hit = true; state.rec.volleyHits++; } // a volley that met an enemy, counted once
   const direct = !o.proc && !o.dot, crit = direct && (o.crit || rng() < critChance());
   const a = amt * (e.crowd ? 1 + tune.crowdVuln : 1) * (crit ? tune.critMult : 1);
   state.rec.dmgTotal += a; if (o.dot) state.rec.dmgDot += a;
@@ -463,27 +468,56 @@ function tryDodge(mx, mz) {
   let dx = mx, dz = mz;
   if (!dx && !dz) { dx = Math.sin(p.face); dz = Math.cos(p.face); }
   const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-  p.charges--; p.dash = tune.dodgeTime; p.inv = tune.dodgeInvuln; p.dx = dx; p.dz = dz; p.dodgeN++; p.dodged = []; p.dodgeBolt = false;
+  p.charges--; p.dash = tune.dodgeTime; p.inv = tune.dodgeInvuln; p.dx = dx; p.dz = dz; p.dodgeN++; p.dodgeOk = false;
   sfx('dodge'); events.push({ type: 'dodge' });
-  // Dash out of a charge lane that is about to fire, or firing: credit for the dodge.
-  for (const e of state.enemies) {
-    if (e.dead || !e.hz || e.hz.kind !== 'charge') continue;
-    if ((e.mode === 'wind' || e.mode === 'bwind') && e.st > 0.5) continue;
-    if (inLane(e.hz, p.x, p.z, 0.4)) e.credit = true;
-  }
   if (br('xun_gust')) state.gusts.push({ x: p.x, z: p.z, r: tune.xunGustRadius, t: 0, dur: tune.xunGustTime, next: tune.dotTick });
 }
-function inLane(hz, x, z, pad) {
-  const rx = x - hz.x, rz = z - hz.z, along = rx * hz.dx + rz * hz.dz, across = Math.abs(-rx * hz.dz + rz * hz.dx);
-  return along > -1 && along < hz.len + 0.5 && across < hz.w / 2 + pad;
-}
-function dodgeSuccess(e) {
+// A successful dodge (GDD ch.02): while invulnerable you met an attack that would have hit: a charge,
+// an arrow, the fan of arrows or a shock ring. Never a body, never an empty dash. Once a dash.
+function dodgeSuccess() {
   const p = state.player;
-  if (e && p.dodged.includes(e.id)) return;
-  if (e) p.dodged.push(e.id);
-  state.dodgeFlash = 1;
-  if (br('zhen_dodge') && !p.dodgeBolt) { p.dodgeBolt = true; state.queue.push(dodgeBolt); } // once a dash
+  if (p.dodgeOk) return;
+  p.dodgeOk = true; state.rec.dodges++; state.dodgeFlash = 1;
+  if (br('zhen_dodge')) state.queue.push(dodgeBolt);
+  if (state.art.key === 'mirror') armVolley();
   events.push({ type: 'dodgeHit' });
+}
+
+// ---- The artifact and its volley (GDD ch.05) ------------------------------------------------
+// The action arms a volley; it goes off once you are not dashing and any skill has a target, and is
+// held until then. Then the wait runs, and nothing done during it counts. Only the player's action
+// arms one, never a hit or a kill, so a volley cannot call the next.
+let curVolley = null; // the volley whose casts are being made now; what they throw carries it
+function armVolley() { const a = state.art; if (tune.volley === 'on' && a.wait <= 0) a.held = true; }
+function updateArtifact(dt) {
+  const a = state.art, p = state.player;
+  if (tune.volley !== 'on') { a.t = 0; a.wait = 0; a.held = false; return; }
+  if (a.wait > 0) { a.wait = Math.max(0, Math.min(a.wait, tune.volleyWait) - dt); if (a.wait < EPS) a.wait = 0; a.t = 0; return; }
+  if (a.key === 'seal') {
+    a.t = p.moving || p.dash > 0 ? 0 : a.t + dt;
+    if (a.t >= tune.sealStand - EPS) armVolley();
+  }
+  if (a.held && p.dash <= 0) fireVolley();
+}
+function fireVolley() { // a normal cast of each skill, its own cooldown left alone; false: no target at all
+  const a = state.art, v = { hit: false }; let n = 0;
+  curVolley = v;
+  for (const s of state.skills) if (s.key === 'xun' ? sweepXun(s) : CASTS[s.key](s)) { n++; s.volleyAt = state.t; }
+  curVolley = null;
+  if (!n) return false;
+  a.held = false; a.t = 0; a.wait = tune.volleyWait;
+  state.volleyN++; state.rec.volleys++;
+  state.fx.push({ type: 'volley', x: state.player.x, z: state.player.z, r: 2.6, t: 0, dur: 0.4 });
+  if (!state.volleySeen) { state.volleySeen = true; toast(`${ARTIFACTS[a.key].name}：所有卦技齊發`, 'link', 3.2); }
+  sfx('volley'); events.push({ type: 'volley', n });
+  return true;
+}
+function sweepXun(s) { // 巽: the blades sweep out once over all they can reach, whatever the gap between touches
+  const p = state.player, r = bladeRadius() + tune.xunHitR, hits = []; near(p.x, p.z, r, e => hits.push(e));
+  if (!hits.length) return false;
+  for (const e of hits) damage(e, pct(tune.volleyXunCoef, s), { src: 'xun' });
+  state.fx.push({ type: 'sweep', x: p.x, z: p.z, r, t: 0, dur: 0.3 });
+  return true;
 }
 
 // ---- Skills -------------------------------------------------------------------------------
@@ -501,7 +535,7 @@ function castQian(s) {
   const crit = qianSureNext(s), base = Math.atan2(t.x - p.x, t.z - p.z);
   s.casts = (s.casts || 0) + 1;
   const sword = (a, dmg) => state.shots.push({ x: p.x, z: p.z, vx: Math.sin(a) * tune.qianSpeed, vz: Math.cos(a) * tune.qianSpeed,
-    life: tune.qianRange / tune.qianSpeed, dmg, pierce: br('qian_pierce') ? tune.qianPierceUp : tune.qianPierce, hit: [], crit });
+    life: tune.qianRange / tune.qianSpeed, dmg, pierce: br('qian_pierce') ? tune.qianPierceUp : tune.qianPierce, hit: [], crit, volley: curVolley });
   sword(base, pct(tune.qianCoef, s));
   if (br('qian_side')) for (let i = 0; i < tune.qianSideN; i++) sword(base + (i % 2 ? -1 : 1) * tune.qianSideAngle * (1 + Math.floor(i / 2)), pct(tune.qianSideCoef));
   sfx('sword'); return true;
@@ -509,7 +543,7 @@ function castQian(s) {
 function castKan(s) {
   const p = state.player, R = br('kan_big') ? tune.kanBigRadius : tune.kanRadius;
   if (!anyWithin(R)) return false;
-  const ring = { type: 'tide', x: p.x, z: p.z, r: 0.3, R, t: 0, dur: tune.kanSpread, hit: [], dmg: pct(tune.kanCoef, s) };
+  const ring = { type: 'tide', x: p.x, z: p.z, r: 0.3, R, t: 0, dur: tune.kanSpread, hit: [], dmg: pct(tune.kanCoef, s), volley: curVolley };
   state.fx.push(ring);
   if (br('kan_echo')) state.fx.push({ ...ring, hit: [], dmg: ring.dmg * tune.kanEchoMult, proc: true, delay: tune.kanEchoDelay });
   sfx('tide'); return true;
@@ -549,13 +583,13 @@ function castZhen(s) {
   const calm = state.enemies.filter(e => !(WINDING.includes(e.mode) && e.st > 0));
   const t = nearest(p.x, p.z, R, calm) || nearest(p.x, p.z, R);
   if (!t) return false;
-  state.fx.push({ type: 'zmark', x: t.x, z: t.z, r: tune.zhenRadius, t: 0, dur: tune.zhenWarn });
+  state.fx.push({ type: 'zmark', x: t.x, z: t.z, r: tune.zhenRadius, t: 0, dur: tune.zhenWarn, volley: curVolley });
   return true;
 }
-function zhenFall(x, z) { // the bolt lands where the ring was drawn, then jumps from whoever was nearest it
+function zhenFall(x, z, volley) { // the bolt lands where the ring was drawn, then jumps from whoever was nearest it
   const s = skill('zhen'), hits = []; near(x, z, tune.zhenRadius, e => hits.push(e));
   bolt(x, z, tune.zhenRadius);
-  for (const e of hits) damage(e, pct(tune.zhenCoef, s), { src: 'zhen' });
+  for (const e of hits) damage(e, pct(tune.zhenCoef, s), { src: 'zhen', volley });
   if (!hits.length) return;
   let from = hits[0]; for (const e of hits) if (dist2(x, z, e.x, e.z) < dist2(x, z, from.x, from.z)) from = e;
   state.queue.push(() => {
@@ -576,7 +610,7 @@ function castLi(s) {
   const p = state.player, t = nearest(p.x, p.z, tune.liRange);
   if (!t) return false;
   const l = Math.hypot(t.x - p.x, t.z - p.z) || 1;
-  state.balls.push({ x: p.x, z: p.z, vx: (t.x - p.x) / l * tune.liSpeed, vz: (t.z - p.z) / l * tune.liSpeed, left: tune.liRange, dmg: pct(tune.liCoef, s) });
+  state.balls.push({ x: p.x, z: p.z, vx: (t.x - p.x) / l * tune.liSpeed, vz: (t.z - p.z) / l * tune.liSpeed, left: tune.liRange, dmg: pct(tune.liCoef, s), volley: curVolley });
   sfx('fire'); return true;
 }
 function castDui(s) {
@@ -592,18 +626,19 @@ function castDui(s) {
 }
 const CASTS = { qian: castQian, kan: castKan, gen: castGen, kun: castKun, zhen: castZhen, li: castLi, dui: castDui };
 
+const bladeRadius = () => tune.xunRadius * (br('xun_more') ? 1 + tune.xunMoreRadius : 1);
 function updateSkills(dt) {
   const p = state.player;
   p.critBolt = Math.max(0, p.critBolt - dt);
   for (const s of state.skills) {
     if (s.key === 'xun') continue;
-    s.cd = Math.max(0, s.cd - dt); s.cdMax = cdOf(s.key);
-    if (s.cd <= 0 && CASTS[s.key](s)) s.cd = s.cdMax; // no target: it stays ready
+    s.cdMax = cdOf(s.key); s.cd = Math.max(0, Math.min(s.cd, s.cdMax) - dt); // min: a cooldown tuned down counts at once
+    if (s.cd <= 0 && p.dash <= 0 && CASTS[s.key](s)) s.cd = s.cdMax; // no target, or in a dash: it stays ready
   }
   // 巽's blades.
   const xs = skill('xun');
   if (xs) {
-    const more = br('xun_more'), n = tune.xunBlades + (more ? tune.xunMoreN : 0), R = tune.xunRadius * (more ? 1 + tune.xunMoreRadius : 1);
+    const more = br('xun_more'), n = tune.xunBlades + (more ? tune.xunMoreN : 0), R = bladeRadius();
     p.bladeA += tune.xunSpin * (p.fast ? tune.xunFastSpin : 1) * dt;
     state.bladeN = n; state.bladeR = R;
     for (let i = 0; i < n; i++) {
@@ -625,7 +660,7 @@ function updateEffects(dt) {
     near(s.x, s.z, tune.qianHitR, e => {
       if (s.hit.length >= s.pierce || s.hit.includes(e.id)) return;
       s.hit.push(e.id);
-      damage(e, s.dmg, { src: 'qian', crit: s.crit });
+      damage(e, s.dmg, { src: 'qian', crit: s.crit, volley: s.volley });
     });
     if (s.hit.length >= s.pierce) s.life = 0;
   }
@@ -638,7 +673,7 @@ function updateEffects(dt) {
     b.done = true;
     const r = br('li_big') ? tune.liRadiusUp : tune.liRadius;
     state.fx.push({ type: 'blast', x: b.x, z: b.z, r, t: 0, dur: 0.35, c: 'li' });
-    near(b.x, b.z, r, e => { damage(e, b.dmg, { src: 'li' }); if (!e.dead) applyBurn(e); });
+    near(b.x, b.z, r, e => { damage(e, b.dmg, { src: 'li', volley: b.volley }); if (!e.dead) applyBurn(e); });
     sfx('blast');
   }
   state.balls = state.balls.filter(b => !b.done);
@@ -652,10 +687,10 @@ function updateEffects(dt) {
       near(f.x, f.z, f.r, e => {
         if (f.hit.includes(e.id)) return;
         f.hit.push(e.id);
-        damage(e, f.dmg, { src: 'kan', proc: f.proc });
+        damage(e, f.dmg, { src: 'kan', proc: f.proc, volley: f.volley });
         if (!e.dead) applySlow(e, br('kan_deep') ? tune.kanDeepSlow : tune.kanSlow, tune.kanSlowAtk, tune.kanSlowTime);
       });
-    } else if (f.type === 'zmark') { if (f.t >= f.dur && !f.done) { f.done = true; zhenFall(f.x, f.z); }
+    } else if (f.type === 'zmark') { if (f.t >= f.dur && !f.done) { f.done = true; zhenFall(f.x, f.z, f.volley); }
     } else if (f.type === 'shard') { if (f.t >= f.dur && !f.done) { f.done = true; const to = f.to; state.queue.push(() => damage(to, pct(tune.genReturnCoef), { src: 'gen', proc: true })); }
     }
   }
@@ -668,7 +703,7 @@ function updateEffects(dt) {
     b.x += b.vx * dt; b.z += b.vz * dt; b.life -= dt;
     if (state.ridge && ridgeDist(state.ridge, b.x, b.z) < 0.15) { b.life = 0; ridgeStops(b.owner); continue; }
     if (dist2(b.x, b.z, p.x, p.z) < 0.55 * 0.55) {
-      if (p.inv > 0 && p.dash > -tune.dodgeInvuln) { if (!b.dodged) { b.dodged = true; dodgeSuccess(null); } }
+      if (p.inv > 0 && p.dash > -tune.dodgeInvuln) { if (!b.dodged) { b.dodged = true; dodgeSuccess(); } }
       else if (hurt(b.dmg, 'archer')) b.life = 0;
     }
   }
@@ -680,7 +715,7 @@ function updateEffects(dt) {
       h.r += tune.waveSpeed * dt;
       const d = Math.hypot(p.x - h.x, p.z - h.z);
       if (!h.hit && Math.abs(d - h.r) < 0.55) {
-        if (p.inv > 0 && p.dash > -tune.dodgeInvuln) { h.hit = true; dodgeSuccess(null); } else if (hurt(tune.bossWaveDmg, 'boss')) h.hit = true;
+        if (p.inv > 0 && p.dash > -tune.dodgeInvuln) { h.hit = true; dodgeSuccess(); } else if (hurt(tune.bossWaveDmg, 'boss')) h.hit = true;
       }
     }
   }
@@ -799,6 +834,7 @@ function simStep(dt, mx, mz, dodge) {
       if (o > 0) { const w = f.kind === 'boss' ? 1 : e.kind === 'boss' ? 0 : 0.5; e.x += dx / d * o * w; e.z += dz / d * o * w; }
     });
   }
+  updateArtifact(dt);
   updateSkills(dt);
   updateEffects(dt);
   runQueue();
