@@ -119,7 +119,7 @@ function drawHud() {
   const hx = W - 108;
   panel(W - 200, 14, 188, 118 * U);
   const yr = yaoRows(), yb = brightest(yr);
-  drawHexagram(hx - 54, 68 * U, 54, state.hex, PAPER, -1, 0, yb && yb.score > 0 && state.stageT > 5 ? yb.line : -1, yr.map(yaoColor)); // lit by how you fight
+  drawHexagram(hx - 54, 68 * U, 54, state.hex, PAPER, -1, 0, yb && yb.score > 0 && state.stageT > 5 ? yb.line : -1, yr.map(r => state.totalTime - state.lineAt[r.line] < 0.25 ? '#ffffff' : yaoColor(r))); // lit by how you fight; a line flares white as you do its deed
   text('本卦', hx + 30, 34 * U, 15 * U, '#c8c0d8');
   text(hexName(state.hex), hx + 30, 60 * U, 18 * U, PAPER);
   text(state.world.name, hx + 30, 86 * U, 15 * U, '#e8dcb0');
@@ -197,6 +197,10 @@ function drawHud() {
     ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.fillStyle = '#ffd860'; ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(24, 0); ctx.lineTo(-12, 16); ctx.lineTo(-4, 0); ctx.lineTo(-12, -16); ctx.closePath(); ctx.stroke(); ctx.fill(); ctx.restore();
     text('寶箱', x, y + 30, 15 * U, '#ffd860');
   }
+  if (state.shout) { // the deed just done, called out over the field
+    const S = state.shout, k = (state.totalTime - S.t) / 0.95;
+    if (k < 1) { const pop = 1 + 0.5 * Math.max(0, 1 - k * 7); ctx.globalAlpha = Math.min(1, (1 - k) * 3); text(YAO_RECORD[S.line].shout, W / 2, 212 * Math.min(U, 1.15), 42 * U * pop, ['#9fe8c8', '#ffd860', '#ff9a6a', '#9fe8ff', '#f4e0a0', '#ff8a8a'][S.line]); ctx.globalAlpha = 1; }
+  }
   // Hurt and dodge flashes at the edges.
   if (state.hurtFlash > 0) edgeGlow(`rgba(255,40,30,${0.45 * state.hurtFlash})`);
   if (state.dodgeFlash > 0) edgeGlow(`rgba(160,230,255,${0.3 * state.dodgeFlash})`);
@@ -206,7 +210,7 @@ function drawHud() {
   }
   if (touchMode) drawTouch();
 }
-const canDodgeNow = () => state.player.charges >= 1 && state.player.dash <= 0 && dangerLanes().length > 0;
+const canDodgeNow = () => state.player.charges >= 1 && state.player.dash <= 0 && dangerZones().length > 0;
 // The artifact, drawn: 古鏡 a round mirror, 銅印 a square seal with its knob.
 function drawArtifactIcon(cx, cy, s, key) {
   const A = ARTIFACTS[key];
@@ -428,15 +432,14 @@ function drawPause() {
   { const b = SHAKE_BTN; panel(b.x, b.y, b.w, b.h, 0.7); text(`畫面震動：${shakeOn ? '開' : '關'}${touchMode ? '' : '（V）'}`, b.x + b.w / 2, b.y + b.h / 2, 19, PAPER); }
   { // what lights each line
     const x = 890, y = 190, rows = state.rec ? yaoRows() : [];
-    panel(x, y, 370, 268, 0.6); text('六條爻：最亮的一條會變', x + 185, y + 26, 19, GOLD);
-    [...rows].reverse().forEach((r, i) => { const yy = y + 64 + i * 34, c = r.rest ? '#8a84a0' : PAPER; ctx.fillStyle = yaoColor(r); ctx.fillRect(x + 16, yy - 5, 34, 10); text(YAO_NAMES[r.line], x + 62, yy, 17, c, 'left'); text(r.rest ? '上一關變過，休息' : YAO_RECORD[r.line].how, x + 112, yy, 17, c, 'left'); });
+    panel(x, y, 386, 296, 0.7); text('六條爻：最亮的一條會變', x + 193, y + 26, 19, GOLD); text('任一條全亮，立刻免費齊發一次', x + 193, y + 272, 15, '#c8b8e8');
+    [...rows].reverse().forEach((r, i) => { const yy = y + 64 + i * 34, c = r.rest ? '#8a84a0' : PAPER; ctx.fillStyle = yaoColor(r); ctx.fillRect(x + 16, yy - 5, 34, 10); text(YAO_NAMES[r.line], x + 62, yy, 17, c, 'left'); text(r.rest ? '上一關變過，休息' : fillText(YAO_RECORD[r.line].how), x + 112, yy, 17, c, 'left'); });
   }
   text(touchMode ? '點一下繼續' : 'P／Esc 繼續', W / 2, H - 80, 24, GOLD);
 }
 
 // ---- Change-line screen -------------------------------------------------------------------
 const SETTLE_AT = { why: 1.0, flip: 2.0, story: 3.1 }; // s: the lines side by side, why, the turn, what comes next
-const YAO_NONE = { 3: '這關沒有成功閃避', 4: '這關道器沒有觸發齊發' }; // a line at nothing says why
 const DETAIL_BTN = { x: 1030, y: 158, w: 200, h: 44 };
 function drawSettle(S) {
   const E = S.entry, t = S.t, k = clamp((t - SETTLE_AT.flip) / 0.9, 0, 1), top = Math.max(...E.rows.map(r => r.score), 0.01);
@@ -459,7 +462,7 @@ function drawSettle(S) {
     if (on) { ctx.fillStyle = 'rgba(255,226,140,0.16)'; ctx.fillRect(x - 6, y - 17, w + 12, 34); }
     text(YAO_NAMES[r.line], x, y, 18, c, 'left'); text(r.label, x + 66, y, 18, c, 'left');
     if (r.rest) text('上一關變過，這關休息', x + 170, y, 16, c, 'left');
-    else if (r.score <= 0) text((r.line === 4 && state.art.key === 'mirror' && '這關沒有齊發：古鏡要成功閃避才會觸發') || YAO_NONE[r.line] || `這關沒有亮起：${YAO_RECORD[r.line].how}`, x + 170, y, 16, '#a8a0c0', 'left');
+    else if (r.score <= 0) text(r.line === 4 && !state.rec.volleys && state.art.key === 'mirror' ? '沒有齊發：古鏡要成功閃避才會觸發' : fillText(YAO_RECORD[r.line].none), x + 170, y, 16, '#a8a0c0', 'left');
     else bar(x + 170, y - 7, S.detail ? 440 : 550, 14, r.score / top, on ? '#ffd870' : yaoColor(r));
     if (S.detail && !r.rest) text(r.shown, x + w, y, 17, c, 'right');
     y += 36;

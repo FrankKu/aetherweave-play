@@ -12,14 +12,13 @@
     seed: 1, // every gameplay random call reads rng(), seeded from this (or ?seed= in the address)
     volume: R(0.5, 0, 1, 0.05),
 
-    // ---- Player: movement and dodge (brief: dash 3 m, 0.2 s invulnerable, 2.5 s per charge)
+    // ---- Player: movement and dodge (dash 4.5 m, 0.3 s invulnerable since the playtest of 12-28, 2.5 s per charge)
     moveSpeed: R(5.2, 2, 10, 0.1),          // m/s
     playerHp: R(100, 20, 400, 5),
     hurtInvuln: R(0.5, 0, 2, 0.05),         // s of grace after a hit
-    dodgeDist: R(3, 1, 6, 0.1),             // m
-    dodgeTime: R(0.16, 0.05, 0.5, 0.01),    // s the dash takes
-    dodgeInvuln: R(0.2, 0, 0.6, 0.01),      // s invulnerable from the dash start
-    dodgeLane: R(0.5, 0, 1.5, 0.05),        // s before a charge starts: dash out of its red lane from then on and it is a successful dodge too
+    dodgeDist: R(4.5, 1, 8, 0.1),            // m
+    dodgeTime: R(0.2, 0.05, 0.5, 0.01),    // s the dash takes
+    dodgeInvuln: R(0.3, 0, 0.6, 0.01),      // s invulnerable from the dash start
     dodgeCharges: R(1, 1, 4, 1),            // GDD ch.02: one; 巽's 無形 adds xunDodgeUp
     dodgeRecharge: R(2.5, 0.5, 6, 0.1),     // s per charge
     traveler: R(1, 1, 2, 1),                // view only. 1: the man, 2: the woman; ?traveler=m or f in the address overrides it
@@ -115,7 +114,7 @@
     volley: { value: 'on', options: ['on', 'off'] }, // off: no volley at all, to compare; ?volley=off in the address overrides it
     volleyWait: R(5, 0, 20, 0.5),           // s after a volley before the next; what you do meanwhile does not count
     sealStand: R(1.5, 0.3, 5, 0.1),         // s 銅印 asks you to hold your ground
-    sealRadius: R(3.5, 0, 8, 0.25),         // m: moving, or one dodge from the middle, still counts; leave it and it starts again round you
+    sealRadius: R(5, 0, 8, 0.25),         // m: moving, or one dodge from the middle, still counts; leave it and it starts again round you
     volleyXunCoef: R(0.5, 0.1, 3, 0.05),    // 巽 in a volley: one sweep over its whole circle
 
     // ---- 乾 天行 (sword light through a line of enemies)
@@ -203,15 +202,23 @@
     plentyXp: R(1.5, 1, 3, 0.1), plentyCount: R(1.3, 1, 3, 0.1),
     crumbleTo: R(18, 10, 33, 1),            // m: 夬's walkable radius at the stage's end
 
-    // ---- The six lines' brightness (GDD ch.07): what you did / its target; the brightest line flips.
-    // (provisional) set from 256 simulated stages in four habits of play; set them again from 10 or more real ones.
-    yao1Target: R(0.8, 0.1, 1, 0.01),       // share of the first 30 s's enemies felled within those 30 s
-    yao2Target: R(0.76, 0.1, 1, 0.01),       // share of the dropped xp you picked up yourself
-    yao3Target: R(0.3, 0.02, 1, 0.01),      // share of the fallen that fell close to you
-    yao3Near: R(6, 1, 12, 0.5),             // m: how close that is; skills reach 16 m now, so few ever come within the GDD's 2.5
-    yao4Target: R(18, 1, 40, 1),             // successful dodges
-    yao5Target: R(20, 1, 60, 1),            // volleys that hit
-    yao6Target: R(37, 5, 180, 1),           // s to fell the guardian
-    yao6Least: R(15, 1, 60, 1),             // s: a faster kill counts as this
+    // ---- The six lines (GDD ch.07): six ways to kill. Each is a share, so neither the artifact nor how
+    // strong you are decides it: brightness is what you did / its target, and the brightest line flips.
+    // (provisional) targets from simulated stages; set them again from 10 or more real ones.
+    yao1Target: R(0.6, 0.02, 1, 0.01),      // share of the first 30 s's kills made up at a lit gate
+    gateNear: R(16, 4, 30, 1),              // m from a lit gate, for that
+    yao2Target: R(0.66, 0.02, 1, 0.01),      // share of the fallen that fell in a crowd at once
+    massN: R(10, 3, 40, 1), massTime: R(0.3, 0.05, 2, 0.05), // that many, within this many s
+    yao3Target: R(0.6, 0.02, 1, 0.01),      // share of the fallen that fell while you were surrounded
+    roundN: R(8, 2, 40, 1), roundNear: R(10, 2, 15, 0.5), // that many enemies, within this many m of you
+    yao4Target: R(0.25, 0.02, 1, 0.01),      // share of the fallen that fell just after a successful dodge
+    counterTime: R(2, 0.5, 6, 0.1),         // s, for that
+    yao5Target: R(0.62, 0.02, 1, 0.01),      // share of volleys that cleared a crowd
+    clearN: R(5, 1, 30, 1),                 // kills that make one do so
+    yao6Target: R(0.3, 0.02, 1, 0.01),      // share of the guardian fight spent close to him
+    bossNear: R(6, 2, 12, 0.5),             // m, for that
+    yaoLeast: R(100, 10, 400, 10),          // kills a share is measured against at least, so the first few cannot light a line
+    burst: { value: 'on', options: ['on', 'off'] }, // a line fully lit sets off one free volley, once a stage each
+    shoutEvery: R(3, 0.5, 20, 0.5),         // s between two shouts of the same kind
   };
 })();

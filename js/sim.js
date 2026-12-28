@@ -39,8 +39,10 @@ function startStage(n) {
   state.fx = []; state.pools = []; state.gusts = []; state.ridge = null; state.queue = []; state.deaths = []; state.nums = []; state.pops = []; state.hazards = []; state.toasts = []; state.banner = 0;
   state.spawn = { chaser: 0.5, charger: 0, archer: 0, elite: false, boss: false, minion: 0, minionA: 0 };
   state.shadowA0 = rng() * TAU; state.bossId = -1;
-  state.rec = { kills: 0, dmgTaken: 0, time: 0, spawn30: 0, kill30: 0, killAll: 0, killNear: 0, xpDropped: 0, xpPicked: 0,
-    dodges: 0, volleys: 0, volleyHits: 0, bossAt: 0, bossTime: 0 };
+  state.rec = { kills: 0, dmgTaken: 0, time: 0, killAll: 0, openKills: 0, gateKills: 0, massKills: 0, roundKills: 0, counterKills: 0,
+    dodges: 0, volleys: 0, volleyHits: 0, clears: 0, bossFight: 0, bossClose: 0 };
+  state.recent = []; state.counterRun = 0; state.dodgedAt = -9; state.shout = null; state.shoutAt = [-99, -99, -99, -99, -99, -99];
+  state.lineAt = [-9, -9, -9, -9, -9, -9]; state.lit = [false, false, false, false, false, false]; state.bursts = 0;
   state.linkSeen = state.linkSeen || {}; state.linkLast = {};
   const p = state.player;
   if (n > 1) { p.hp = Math.min(p.maxHp, p.hp + p.maxHp * tune.clearHeal); p.x = 0; p.z = 5; p.px = 0; p.pz = 5; }
@@ -49,7 +51,7 @@ function startStage(n) {
   state.wind = { t: tune.windEvery * 0.6, on: 0, dir: 0, warn: 0 };
   state.clouds = [];
   if (state.law === 'cloud') for (let i = 0; i < 3; i++) state.clouds.push({ x: (rng() - 0.5) * 30, z: (rng() - 0.5) * 30, vx: (rng() - 0.5) * 2.4, vz: (rng() - 0.5) * 2.4, r: 5 });
-  if (state.law === 'plenty') for (let i = 0; i < 30; i++) { const a = i / 30 * TAU; state.gems.push({ x: Math.sin(a) * 11, z: Math.cos(a) * 11, v: 1, fly: 0, counts: true }); state.rec.xpDropped += 30; }
+  if (state.law === 'plenty') for (let i = 0; i < 30; i++) { const a = i / 30 * TAU; state.gems.push({ x: Math.sin(a) * 11, z: Math.cos(a) * 11, v: 1, fly: 0 }); }
   state.radius = ARENA.outer;
   applyWorldLook(state.world);
   events.push({ type: 'stage', stage: n, world: state.world.name });
@@ -180,7 +182,6 @@ function spawnEnemy(kind, a, rOff = 0) {
     crowd: false, dirX: 0, dirZ: 0, left: 0, credit: false, hitP: false, hz: null, combo: 0,
     atk: 0, waves: 0, waveT: 0, phase: rng() * TAU, dead: false };
   e.counts = state.phase === 'horde'; // not the guardian nor what he calls: those never end
-  if (e.counts && state.stageT < 30) state.rec.spawn30++;
   state.enemies.push(e);
   return e;
 }
@@ -218,7 +219,7 @@ function spawner(dt) {
     if (!S.elite && t >= tune.eliteAt) { S.elite = true; spawnEnemy('elite', pick()); toast('菁英 犀王 從日影中走出', 'warn'); }
     if (t >= tune.stageTime) {
       state.phase = 'boss';
-      const b = spawnEnemy('boss', shadowAngle(), 2); state.bossId = b.id; state.rec.bossAt = t; b.st = 2.0; b.mode = 'enter';
+      const b = spawnEnemy('boss', shadowAngle(), 2); state.bossId = b.id; b.st = 2.0; b.mode = 'enter';
       toast('守衛 巡天者 登場', 'warn'); sfx('boss');
       events.push({ type: 'boss' });
     }
@@ -392,7 +393,7 @@ function countCombo(n) { // n fell in this instant
   if (state.totalTime - state.comboAt > tune.comboGap) state.combo = 0;
   const was = state.combo; state.combo += n; state.comboAt = state.totalTime; state.comboBest = Math.max(state.comboBest, state.combo);
   const m = COMBO_MARKS.find(x => was < x && state.combo >= x);
-  if (m) { toast(`連殺 ${m}！`, 'link', 1.6); sfx('combo'); }
+  if (m) sfx('combo'); // the number itself is on the right
 }
 
 // ---- Damage -------------------------------------------------------------------------------
@@ -415,7 +416,7 @@ function damage(e, amt, o) {
     state.nums.push({ x: e.x, z: e.z, side: ((e.id * 7) % 5 - 2) * 0.18, v: Math.round(a), crit, t: 0, dur: crit ? 0.7 : 0.45 });
     if (state.nums.length > tune.dmgNumbers) state.nums.shift();
   }
-  if (e.hp <= 0) { e.hp = 0; e.dead = true; state.deaths.push({ e, o }); }
+  if (e.hp <= 0) { e.hp = 0; e.dead = true; state.deaths.push({ e, o, v }); }
   if (direct) {
     const pool = state.pools.find(b => inPool(b, e));
     if (pool) state.queue.push(() => share(pool, e, a, o.src));
@@ -464,9 +465,44 @@ function heal(v) { // what is over the maximum becomes a shield with 承載
   if (v > used && br('kun_shield')) p.shield = Math.min(shieldCap(), p.shield + v - used);
 }
 const shieldCap = () => state.player.maxHp * tune.kunShieldCap;
+// How they fell (GDD ch.07), read before the bodies are gone. list: the counted ones of this instant.
+function recordKills(list) {
+  const R = state.rec, p = state.player, n = list.length, now = state.totalTime;
+  R.killAll += n;
+  if (state.stageT < 30) {
+    R.openKills += n;
+    if (liveGates().some(a => dist2(Math.sin(a) * ARENA.outer, Math.cos(a) * ARENA.outer, p.x, p.z) < tune.gateNear ** 2)) { R.gateKills += n; done(0); }
+  }
+  for (let i = 0; i < n; i++) state.recent.push({ t: now, told: false }); // a crowd falling at once
+  state.recent = state.recent.filter(k => now - k.t <= tune.massTime);
+  if (state.recent.length >= tune.massN) { for (const k of state.recent) if (!k.told) { k.told = true; R.massKills++; } done(1); }
+  let round = 0; for (const e of state.enemies) if (dist2(e.x, e.z, p.x, p.z) < tune.roundNear ** 2) round++; // those falling now included
+  if (round >= tune.roundN) { R.roundKills += n; if (n >= 3) done(2); }
+  if (now - state.dodgedAt <= tune.counterTime) { R.counterKills += n; state.counterRun += n; if (state.counterRun >= 5) done(3); }
+  for (const d of list) if (d.v && !d.v.free) { d.v.kills = (d.v.kills || 0) + 1; if (d.v.kills === tune.clearN) { R.clears++; done(4); } }
+}
+function done(line) { // one of the six was just done: call it out, and its line flares
+  if (line === state.restLine) return;
+  state.lineAt[line] = state.totalTime;
+  if (state.totalTime - state.shoutAt[line] < tune.shoutEvery || (state.shout && state.totalTime - state.shout.t < 0.7)) return;
+  state.shoutAt[line] = state.totalTime; state.shout = { line, t: state.totalTime }; sfx('shout');
+}
+function updateLines(dt) { // the guardian's line, and the reward of a line fully lit
+  const R = state.rec, p = state.player;
+  if (state.phase === 'boss') {
+    const b = state.enemies.find(e => e.id === state.bossId); R.bossFight += dt;
+    if (b && dist2(b.x, b.z, p.x, p.z) < tune.bossNear ** 2) { R.bossClose += dt; if (R.bossClose > 2) done(5); }
+  }
+  if (state.phase === 'clear' || tune.burst !== 'on' || tune.volley !== 'on') return;
+  for (const r of yaoRows()) if (!r.rest && r.score >= 1 && !state.lit[r.line]) {
+    state.lit[r.line] = true; state.bursts++; toast(`${YAO_NAMES[r.line]}全亮：免費齊發！`, 'link', 2.4); sfx('lit');
+  }
+  if (state.bursts > 0 && p.dash <= 0 && fireVolley(true)) state.bursts--;
+}
 function resolveDeaths() {
   const all = state.deaths.splice(0); if (!all.length) return;
   countCombo(all.length);
+  const counted = all.filter(d => d.e.counts); if (counted.length) recordKills(counted);
   for (const d of all) kill(d.e, d.o);
   if (all.length >= tune.manyKills) { hold(tune.stopMany, true); shake(0.14); }
 }
@@ -474,19 +510,17 @@ function kill(e, o) {
   const p = state.player, R = state.rec;
   R.kills++; state.kills++;
   state.pops.push({ x: e.x, z: e.z, r: e.r, kind: e.kind, a: e.phase, t: 0, dur: 0.4 });
-  if (e.counts) { R.killAll++; if (state.stageT < 30) R.kill30++; if (dist2(e.x, e.z, p.x, p.z) < tune.yao3Near * tune.yao3Near) R.killNear++; }
   state.score += e.xp;
-  const early = state.stage === 1 && state.stageT < 30; // the first gems fly in by themselves: they tell nothing of how you play
   let v = e.xp * (state.law === 'plenty' ? tune.plentyXp : 1);
-  if (early) v = Math.max(v, tune.firstXp);
+  if (state.stage === 1 && state.stageT < 30) v = Math.max(v, tune.firstXp);
   if (e.kind === 'boss' || e.kind === 'elite') {
-    for (let i = 0; i < 10; i++) state.gems.push({ x: e.x + (rng() - 0.5) * 3, z: e.z + (rng() - 0.5) * 3, v: v / 10, fly: 0, counts: e.counts && !early });
-  } else state.gems.push({ x: e.x, z: e.z, v, fly: 0, counts: e.counts && !early });
-  if (e.counts && !early) R.xpDropped += v;
+    for (let i = 0; i < 10; i++) state.gems.push({ x: e.x + (rng() - 0.5) * 3, z: e.z + (rng() - 0.5) * 3, v: v / 10, fly: 0 });
+  } else state.gems.push({ x: e.x, z: e.z, v, fly: 0 });
+
   if (rng() < tune.pillChance) state.pills.push({ x: e.x + 0.3, z: e.z });
   if (e.kind === 'elite' || rng() < tune.boostChance) dropBoost(e);
   if (e.kind === 'elite') { state.chests.push({ x: e.x, z: e.z, fly: 0 }); hold(tune.stopElite); shake(0.45); sfx('blast'); toast('犀王倒下，留下一只寶箱', 'link', 2.6); }
-  if (e.kind === 'boss') { hold(tune.stopBoss); shake(0.8); R.bossTime = state.stageT - R.bossAt; state.phase = 'clear'; state.clearT = 0; state.hazards = []; sfx('clear'); events.push({ type: 'bossDown' }); }
+  if (e.kind === 'boss') { hold(tune.stopBoss); shake(0.8); state.phase = 'clear'; state.clearT = 0; state.hazards = []; sfx('clear'); events.push({ type: 'bossDown' }); }
   sfx('kill');
 }
 
@@ -501,7 +535,7 @@ function hurt(amt, src) {
   if (p.inv > 0 || p.hurt > 0 || state.phase === 'clear') return false;
   let a = amt;
   if (p.shield > 0) { const s = Math.min(p.shield, a); p.shield -= s; a -= s; }
-  p.hp -= a; state.rec.dmgTaken += amt; p.hurt = tune.hurtInvuln; state.hurtFlash = 1; shake(0.22);
+  p.hp -= a; state.rec.dmgTaken += amt; p.hurt = tune.hurtInvuln; p.dashHurt = true; state.hurtFlash = 1; shake(0.22);
   sfx('hurt'); events.push({ type: 'hurt', amt, src });
   if (p.hp <= 0) { p.hp = 0; state.dead = true; }
   return true;
@@ -515,27 +549,28 @@ function tryDodge(mx, mz) {
   let dx = mx, dz = mz;
   if (!dx && !dz) { dx = Math.sin(p.face); dz = Math.cos(p.face); }
   const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-  p.charges--; p.dash = tune.dodgeTime; p.inv = tune.dodgeInvuln; p.dx = dx; p.dz = dz; p.dodgeN++; p.dodgeOk = false; p.lanes = dangerLanes();
+  p.charges--; p.dash = tune.dodgeTime; p.inv = tune.dodgeInvuln; p.dx = dx; p.dz = dz; p.dodgeN++; p.dodgeOk = false; p.zones = dangerZones(); p.dashHurt = false;
   sfx('dodge'); events.push({ type: 'dodge' });
   if (br('xun_gust')) state.gusts.push({ x: p.x, z: p.z, r: tune.xunGustRadius, t: 0, dur: tune.xunGustTime, next: tune.dotTick });
 }
-// The red lanes of charges about to start, or under way toward you, that you stand in.
-function dangerLanes() {
+// The red warnings you stand in: a charge's lane, an archer's line of aim, the guardian's fan. They count
+// from the moment they show, for where they lie never changes after that.
+function dangerZones() {
   const p = state.player;
-  return state.enemies.filter(e => !e.dead && e.hz && e.hz.kind === 'charge' && inLane(e, p.x, p.z)
-    && (e.mode === 'charge' || e.mode === 'bcharge' || e.st <= tune.dodgeLane)).map(e => ({ e, hz: e.hz }));
+  return state.enemies.filter(e => !e.dead && e.hz && (e.hz.type === 'lane' || e.hz.type === 'wedge') && inZone(e.hz, e, p.x, p.z)).map(e => ({ e, hz: e.hz }));
 }
-function inLane(e, x, z) { // on the part of the lane the charger has yet to cross
-  const h = e.hz, rx = x - h.x, rz = z - h.z, u = rx * h.dx + rz * h.dz, done = (e.x - h.x) * h.dx + (e.z - h.z) * h.dz;
-  return u > done - e.r && u < h.drawLen && Math.abs(-rx * h.dz + rz * h.dx) < h.drawW / 2;
+function inZone(h, e, x, z) {
+  const rx = x - h.x, rz = z - h.z;
+  if (h.type === 'wedge') return Math.hypot(rx, rz) < h.r && Math.abs(angDiff(Math.atan2(rx, rz), h.dir)) < h.arc / 2;
+  const u = rx * h.dx + rz * h.dz, done = h.kind === 'charge' ? (e.x - h.x) * h.dx + (e.z - h.z) * h.dz - e.r : 0; // of a lane, the part yet to be crossed
+  return u > done && u < h.drawLen && Math.abs(-rx * h.dz + rz * h.dx) < h.drawW / 2;
 }
 // A successful dodge (GDD ch.02): while invulnerable you met an attack that would have hit: a charge,
-// an arrow, the fan of arrows or a shock ring; or you dashed clear of a charge's red lane just before
-// it came. Never a body, never an empty dash. Once a dash.
+// an arrow, the fan of arrows or a shock ring; or you dashed clear of a red warning you stood in. Never a body, never an empty dash. Once a dash.
 function dodgeSuccess() {
   const p = state.player;
   if (p.dodgeOk) return;
-  p.dodgeOk = true; state.rec.dodges++; state.dodgeFlash = 1;
+  p.dodgeOk = true; state.rec.dodges++; state.dodgedAt = state.totalTime; state.counterRun = 0; state.dodgeFlash = 1;
   if (br('zhen_dodge')) state.queue.push(dodgeBolt);
   if (state.art.key === 'mirror') armVolley();
   events.push({ type: 'dodgeHit' });
@@ -558,17 +593,17 @@ function updateArtifact(dt) {
   }
   if (a.held && p.dash <= 0) fireVolley();
 }
-function fireVolley() { // a normal cast of each skill, its own cooldown left alone; false: no target at all
-  const a = state.art, v = { hit: false }; let n = 0;
+// free: the gift of a line fully lit. It counts for no line and leaves the artifact's wait alone.
+function fireVolley(free = false) { // a normal cast of each skill, its own cooldown left alone; false: no target at all
+  const a = state.art, v = { hit: free, free }; let n = 0;
   curVolley = v;
   for (const s of state.skills) if ((s.key === 'xun' && sweepXun(s)) | CASTS[s.key](s)) { n++; s.volleyAt = state.t; }
   curVolley = null;
   if (!n) return false;
-  a.held = false; a.t = 0; a.wait = tune.volleyWait;
-  state.volleyN++; state.rec.volleys++;
-  state.fx.push({ type: 'volley', x: state.player.x, z: state.player.z, r: 2.6, t: 0, dur: 0.4 });
-  if (!state.volleySeen) { state.volleySeen = true; toast(`${ARTIFACTS[a.key].name}：所有卦技齊發`, 'link', 3.2); }
-  sfx('volley'); shake(0.1); events.push({ type: 'volley', n });
+  if (!free) { a.held = false; a.t = 0; a.wait = tune.volleyWait; state.volleyN++; state.rec.volleys++; }
+  state.fx.push({ type: 'volley', x: state.player.x, z: state.player.z, r: free ? 6 : 2.6, t: 0, dur: 0.4 });
+  if (!state.volleySeen && !free) { state.volleySeen = true; toast(`${ARTIFACTS[a.key].name}：所有卦技齊發`, 'link', 3.2); }
+  sfx('volley'); shake(free ? 0.3 : 0.1); events.push({ type: free ? 'burst' : 'volley', n });
   return true;
 }
 function sweepXun(s) { // 巽: the blades sweep out once over all they can reach, whatever the gap between touches
@@ -802,7 +837,7 @@ function updateEffects(dt) {
     const d = Math.hypot(p.x - g.x, p.z - g.z);
     if (d < mag || state.phase === 'clear') g.fly = 1;
     if (g.fly) { const s = Math.min(d, (tune.magnetSpeed + (state.phase === 'clear' ? 20 : 0)) * dt); g.x += (p.x - g.x) / (d || 1) * s; g.z += (p.z - g.z) / (d || 1) * s; }
-    if (d < tune.pickupRadius) { g.taken = true; gainXp(g.v); if (g.counts && state.phase !== 'clear') state.rec.xpPicked += g.v; }
+    if (d < tune.pickupRadius) { g.taken = true; gainXp(g.v); }
   }
   state.gems = state.gems.filter(g => !g.taken);
   if (state.gems.length > 450) { const extra = state.gems.splice(0, state.gems.length - 450); for (const g of extra) gainXp(g.v); }
@@ -894,8 +929,8 @@ function updatePlayer(dt, mx, mz) {
     p.x += p.dx * v * dt; p.z += p.dz * v * dt; p.dash -= dt;
     if (p.dash <= 0) {
       p.dash = -0.0001;
-      for (const { e, hz } of p.lanes || []) if (!e.dead && e.hz === hz && !e.hitP && !inLane(e, p.x, p.z)) { e.credit = true; dodgeSuccess(); }
-      p.lanes = null;
+      for (const { e, hz } of p.zones || []) if (!e.dead && !p.dashHurt && !inZone(hz, e, p.x, p.z)) { if (hz.kind === 'charge') e.credit = true; dodgeSuccess(); }
+      p.zones = null;
     }
   } else {
     if (p.dash < 0) p.dash -= dt;
@@ -936,6 +971,7 @@ function simStep(dt, mx, mz, dodge) {
     });
   }
   updateArtifact(dt);
+  updateLines(dt);
   updateSkills(dt);
   updateEffects(dt);
   runQueue();
@@ -954,11 +990,9 @@ function toast(text, kind = 'info', dur = 2.2) {
 }
 
 // ---- Change-line: read the record, flip one line ------------------------------------------
-// Brightness of the six lines now. The line that flipped last stage rests. The guardian's line lights
-// when he appears and dims as time goes by.
+// Brightness of the six lines now. The line that flipped last stage rests.
 function yaoRows() {
-  const R = state.rec, live = { ...R, bossTime: R.bossTime || (state.phase === 'boss' ? Math.max(0.01, state.stageT - R.bossAt) : 0) };
-  return YAO_RECORD.map((y, line) => { const v = y.value(live), rest = line === state.restLine; return { line, label: y.label, v, rest, score: rest ? 0 : y.score(v) }; });
+  return YAO_RECORD.map((y, line) => { const v = y.value(state.rec), rest = line === state.restLine; return { line, label: y.label, v, rest, score: rest ? 0 : v / tune[y.target] }; });
 }
 function brightest(rows) { // equal: the line longest unturned, then the lower one
   let best = null;
@@ -970,7 +1004,7 @@ function brightest(rows) { // equal: the line longest unturned, then the lower o
 }
 function changeLine() {
   const R = state.rec, rows = yaoRows(), best = brightest(rows), y = YAO_RECORD[best.line];
-  for (const r of rows) r.shown = YAO_RECORD[r.line].shown(r.v);
+  for (const r of rows) r.shown = pc(r.v);
   const from = state.hex.slice(), to = from.slice(); to[best.line] = 1 - to[best.line];
   const fromName = hexName(from), toName = hexName(to), toWorld = worldFor(to);
   const reason = best.score > 0 ? `${y.why(best.v)}，${YAO_NAMES[best.line]}最亮。` : '六條爻都沒有亮起，由最久沒變的一爻翻轉。';

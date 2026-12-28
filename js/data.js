@@ -49,8 +49,8 @@ const TRIGRAM_ORDER = ['qian', 'xun', 'kan', 'gen', 'kun', 'zhen', 'li', 'dui'];
 // Artifacts (GDD ch.05): one a run, no levels, no button. Do its action and every skill casts once.
 const ARTIFACTS = {
   mirror: { key: 'mirror', name: '古鏡', color: '#9fc4e8', deep: '#2f4f78',
-    when: '成功閃過一次攻擊：衝鋒、箭、扇形箭雨或震波', tip: '衝鋒快來時，閃出紅色預警線就算',
-    limit: '太早閃、空閃和穿過敵人身體都不算；齊發後等 {volleyWait} 秒' },
+    when: '成功閃過一次攻擊：衝鋒、箭、箭雨或震波', tip: '站在紅色預警裡時，閃到外面就算',
+    limit: '空閃和穿過敵人身體都不算；齊發後等 {volleyWait} 秒' },
   seal: { key: 'seal', name: '銅印', color: '#e0a868', deep: '#7a4a22',
     when: '在腳下的圈內守住 {sealStand} 秒', tip: '不用停步，在圈內繞著走就算',
     limit: '圈的半徑 {sealRadius} 公尺，離開就重新計時；齊發後等 {volleyWait} 秒' },
@@ -161,26 +161,26 @@ function worldFor(bits) {
     sky: ['#2a2a3a', '#d0d0e0'], ground: '#e8e8ee', trim: '#b0b0c8', cloud: '#eeeef4', light: '#f4f4ff', fog: '#d4d4e0' };
 }
 
-// The six lines (GDD ch.07). Each reads only what happened in the fight, never what is held.
-// score(rec) is the brightness; shown and why speak of it once the stage is over; how tells the player.
+// The six lines (GDD ch.07): six ways to kill. Each reads only what happened in the fight, never what is
+// held. shout: called out the moment it is done; how and why tell the player before and after.
 const partOf = (a, b) => b > 0 ? a / b : 0, pc = v => `${Math.round(v * 100)}%`;
 const YAO_RECORD = [
-  { label: '搶先擊倒', how: '開場 30 秒內多打倒敵人', value: r => partOf(r.kill30, r.spawn30), score: v => v / tune.yao1Target, shown: pc, why: v => `開場 30 秒，你就打倒了 ${pc(v)} 的敵人` },
-  { label: '親手撿取', how: '多撿經驗珠', value: r => partOf(r.xpPicked, r.xpDropped), score: v => v / tune.yao2Target, shown: pc, why: v => `掉落的經驗，你親手撿起了 ${pc(v)}` },
-  { label: '近身擊倒', how: '敵人靠近時打倒牠', value: r => partOf(r.killNear, r.killAll), score: v => v / tune.yao3Target, shown: pc, why: v => `有 ${pc(v)} 的敵人倒在你身邊` },
-  { label: '成功閃避', how: '閃過衝鋒、箭與震波', value: r => r.dodges, score: v => v / tune.yao4Target, shown: v => `${v} 次`, why: v => `你成功閃避了 ${v} 次` },
-  { label: '齊發命中', how: '用道器觸發齊發', value: r => r.volleyHits, score: v => v / tune.yao5Target, shown: v => `${v} 次`, why: v => `你的齊發命中了 ${v} 次` },
-  { label: '速破守衛', how: '守衛登場後快速打倒', value: r => r.bossTime, score: v => v > 0 ? tune.yao6Target / Math.max(tune.yao6Least, v) : 0, shown: v => v > 0 ? `${Math.round(v)} 秒` : '—', why: v => `你只花 ${Math.round(v)} 秒就打倒了守衛` },
+  { label: '殺進出兵口', shout: '殺進出兵口！', how: '開場 30 秒，衝到亮起的出兵口殺敵', none: '開場 30 秒沒有殺進出兵口', target: 'yao1Target', value: r => partOf(r.gateKills, Math.max(10, r.openKills)), why: v => `開場 30 秒，你有 ${pc(v)} 的擊倒是殺進出兵口打下的` },
+  { label: '一網打盡', shout: '一網打盡！', how: '引怪成群，讓 {massN} 隻以上同時倒下', none: '沒有一次打倒 {massN} 隻以上', target: 'yao2Target', value: r => partOf(r.massKills, Math.max(tune.yaoLeast, r.killAll)), why: v => `有 ${pc(v)} 的敵人是成群同時倒下的` },
+  { label: '被圍反殺', shout: '重圍反殺！', how: '身邊有 {roundN} 隻以上時殺敵', none: '沒有在重圍中殺敵', target: 'yao3Target', value: r => partOf(r.roundKills, Math.max(tune.yaoLeast, r.killAll)), why: v => `有 ${pc(v)} 的敵人是在你被圍住時打倒的` },
+  { label: '閃避反擊', shout: '閃避反擊！', how: '成功閃避後，{counterTime} 秒內殺敵', none: '沒有在成功閃避後反擊', target: 'yao4Target', value: r => partOf(r.counterKills, Math.max(tune.yaoLeast, r.killAll)), why: v => `有 ${pc(v)} 的敵人倒在你閃避後的反擊` },
+  { label: '齊發清場', shout: '齊發清場！', how: '一次齊發打倒 {clearN} 隻以上', none: '沒有一次齊發打倒 {clearN} 隻以上', target: 'yao5Target', value: r => partOf(r.clears, Math.max(6, r.volleys)), why: v => `你的齊發有 ${pc(v)} 清出了一片空地` },
+  { label: '貼身猛攻', shout: '貼身猛攻！', how: '守衛登場後，貼近他打', none: '沒有貼近守衛打', target: 'yao6Target', value: r => partOf(r.bossClose, Math.max(8, r.bossFight)), why: v => `守衛戰有 ${pc(v)} 的時間，你都貼著他猛攻` },
 ];
 
 // Exit stories out of 乾為天, by the line that flipped (GDD ch.07).
 const EXIT_STORIES = [
-  '你在開場就清掉前鋒，追兵還沒列陣就潰散。一名逆風而來的使者穿過空門。',
-  '你一路收攏散落的光點。失散的守卒循著光，在橋頭重新合隊。',
-  '你貼著敵群打穿了橋心。雲橋承受不住，裂開後露出深澤上的棧道。',
-  '你一次次閃開重擊，巡天者撞斷橋索。守橋人收起風帆，等下一陣風。',
-  '你的卦技接連齊發，光芒照出了藏在雲中的庫房。',
-  '守衛很快倒下，沒人來得及守住水閘。蓄水從高處湧出。',
+  '你在開場就殺進出兵口，追兵還沒列陣就潰散。一名逆風而來的使者穿過空門。',
+  '你把怪群引成一團，一口氣打散。火光沖天，失散的守卒循著光，在橋頭重新合隊。',
+  '你被層層圍住，反把敵群殺穿。雲橋承受不住，裂開後露出深澤上的棧道。',
+  '你一次次閃開重擊，回身就殺。巡天者撞斷橋索，守橋人收起風帆，等下一陣風。',
+  '你的卦技接連齊發，把橋面清得一乾二淨。光芒照出了藏在雲中的庫房。',
+  '你貼著守衛猛攻，他來不及退回水閘。蓄水從高處湧出。',
 ];
 const LATER_STORY = '影子再轉了一格。前方的世界還在雲裡，這次的路就走到這裡。';
 
