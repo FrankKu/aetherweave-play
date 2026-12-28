@@ -68,8 +68,8 @@
     spawnSpeed: R(3.5, 0.2, 6, 0.1),          // times how fast every kind of enemy comes; enemyCap still holds
     heavyShare: R(0.55, 0.1, 1, 0.05),      // chargers, archers and the guardian's company come at this share of that, so red lanes stay few enough to read
     enemyCap: R(170, 40, 300, 10),
-    hpRamp: R(2.2, 0, 5, 0.05),             // enemy HP grows by this share over a stage
-    stage2Hp: R(1.7, 1, 4, 0.05),           // enemy HP multiplier in the second world
+    hpRamp: R(2.8, 0, 5, 0.05),             // enemy HP grows by this share over a stage
+    stage2Hp: R(2.2, 1, 4, 0.05),           // enemy HP multiplier in the second world
     stage2Rate: R(1.15, 1, 3, 0.05),        // spawn-rate multiplier in the second world
     chaserEvery1: R(1.3, 0.2, 5, 0.05),     // s between chaser groups, 0-30 s
     chaserEvery2: R(0.85, 0.2, 5, 0.05),    // 30-90 s
@@ -84,6 +84,7 @@
     // chaser has 80, so 乾, 坎, 艮, 坤, 震 and 離 fell one with a single hit at the start. It was 7.1
     // until the first playtest: hits felt weak.
     enemyHpScale: R(4, 0.5, 20, 0.1),
+    enemyDmgScale: R(1.6, 0.2, 5, 0.1), stage2Dmg: R(1.2, 1, 4, 0.05), // times every blow you take, and again in the second world
     eliteSlowK: R(0.5, 0, 1, 0.05),         // an elite takes this share of a slow; it cannot be pulled
     chaserHp: R(20, 5, 100, 1), chaserSpeed: R(3.0, 1, 7, 0.1), chaserDmg: R(8, 1, 40, 1),
     chargerHp: R(50, 10, 300, 5), chargerSpeed: R(2.3, 0.5, 6, 0.1), chargerDmg: R(18, 1, 60, 1),
@@ -118,7 +119,6 @@
     volleyWait: R(5, 0, 20, 0.5),           // s after a volley before the next; what you do meanwhile does not count
     sealStand: R(1.5, 0.3, 5, 0.1),         // s 銅印 asks you to hold your ground
     sealRadius: R(5, 0, 8, 0.25),         // m: moving, or one dodge from the middle, still counts; leave it and it starts again round you
-    mirrorN: R(5, 1, 40, 1), mirrorNear: R(7, 1, 12, 0.5), // 古鏡 also goes off on a dodge begun with this many enemies within this many m
     volleyXunCoef: R(0.5, 0.1, 3, 0.05),    // 巽 in a volley: one sweep over its whole circle
 
     // ---- 乾 天行 (sword light through a line of enemies)
@@ -174,7 +174,7 @@
     liRadiusUp: R(3.6, 0.5, 8, 0.1),          // 普照
     burnCoefUp: R(0.3, 0, 2, 0.05),         // 烈焰
     // ---- 兌 匯澤 (a pool that draws enemies in and shares their wounds)
-    duiCd: R(3, 0.3, 8, 0.1), duiRadius: R(3.5, 1, 8, 0.1), duiTime: R(2, 1, 8, 0.5), duiCoef: R(0.65, 0.1, 3, 0.05), duiTickCoef: R(0.25, 0, 2, 0.05),
+    duiCd: R(3, 0.3, 8, 0.1), duiRadius: R(3.5, 1, 8, 0.1), duiTime: R(2, 1, 8, 0.5), duiCoef: R(0.5, 0.1, 3, 0.05), duiTickCoef: R(0.1, 0, 2, 0.05),
     duiShare: R(0.15, 0, 1, 0.01),
     duiYank: R(0.15, 0.05, 1, 0.05),           // s: an ordinary enemy inside the circle is snatched to its middle in this time
     duiPack: R(0.45, 0.2, 1, 0.05),         // share of their own room they keep while held in it, so a crowd fits
@@ -219,7 +219,7 @@
     counterTime: R(2, 0.5, 6, 0.1),         // s, for that
     yao5Target: R(0.62, 0.02, 1, 0.01),      // share of volleys that cleared a crowd
     clearN: R(5, 1, 30, 1),                 // kills that make one do so
-    yao6Target: R(0.25, 0.02, 1, 0.01),      // share of the guardian fight spent close to him
+    yao6Target: R(0.12, 0.02, 1, 0.01),      // share of the guardian fight spent close to him
     bossNear: R(6, 2, 12, 0.5),             // m, for that
     yaoLeast: R(100, 10, 400, 10),          // kills a share is measured against at least, so the first few cannot light a line
     burst: { value: 'on', options: ['on', 'off'] }, // a line fully lit sets off one free volley, once a stage each

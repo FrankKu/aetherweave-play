@@ -237,7 +237,7 @@ function drawArtifactHud(x, y, w, h, U) {
     if (waiting) arc(a.wait / tune.volleyWait, 'rgba(190,184,210,0.55)', 5 * U);
     else if (a.held) arc(1, '#ffe08a', (6 + 2 * Math.sin(state.t * 12)) * U);
     else if (a.key === 'seal') arc(a.t / tune.sealStand, '#ffe08a', 5 * U);
-    else if (state.player.charges >= 1 && (mirrorReady() || dangerZones().length)) arc(1, '#9fe8ff', 5 * U); // a dodge now would set it off
+    else if (state.player.charges >= 1 && dangerZones().length) arc(1, '#9fe8ff', 5 * U); // a dodge now would set it off
   }
   text(off ? '齊發關閉' : waiting ? `等待 ${Math.ceil(a.wait)}` : a.held ? '待發' : A.name, cx, y + h - 11 * U, 13 * U, off || waiting ? '#a8a0b8' : a.held ? '#ffe08a' : PAPER);
 }
@@ -472,7 +472,7 @@ function drawSettle(S) {
     if (on) { ctx.fillStyle = 'rgba(255,226,140,0.16)'; ctx.fillRect(x - 6, y - 17, w + 12, 34); }
     text(YAO_NAMES[r.line], x, y, 18, c, 'left'); text(r.label, x + 66, y, 18, c, 'left');
     if (r.rest) text('上一關變過，這關休息', x + 170, y, 16, c, 'left');
-    else if (r.score <= 0) text(r.line === 4 && !state.rec.volleys && state.art.key === 'mirror' ? '沒有齊發：古鏡要閃過攻擊，或從怪堆裡閃開' : fillText(YAO_RECORD[r.line].none), x + 170, y, 16, '#a8a0c0', 'left');
+    else if (r.score <= 0) text(r.line === 4 && !state.rec.volleys && state.art.key === 'mirror' ? '沒有齊發：古鏡要成功閃避才會觸發' : fillText(YAO_RECORD[r.line].none), x + 170, y, 16, '#a8a0c0', 'left');
     else bar(x + 170, y - 7, S.detail ? 440 : 550, 14, r.score / top, on ? '#ffd870' : yaoColor(r));
     if (S.detail && !r.rest) text(r.shown, x + w, y, 17, c, 'right');
     y += 36;
