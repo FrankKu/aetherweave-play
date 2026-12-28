@@ -31,6 +31,7 @@
 <script src="js/sim.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/record.js"></script>
+<script src="js/tutorial.js"></script>
 <script>
 'use strict';
 // 天衍四九 Aetherweave: The Fiftieth — a top-down 3D horde survival run through hexagram worlds.
@@ -130,12 +131,13 @@ const pad = { x: 0, z: 0 };
 // Touch and mouse: a floating stick on the left, a dodge button bottom right, taps for menus.
 const touch = { stick: null, dodge: false, taps: [] };
 const DODGE_BTN = { x: W - 130, y: H - 150, r: 80 };
-const SHAKE_BTN = { x: W / 2 - 130, y: 566, w: 260, h: 48 }, PAUSE_BTN = { x: W - 270, y: 16, w: 56, h: 56 };
+const TITLE_BTNS = [{ x: 24, y: 104, w: 230, h: 64, label: '新手教學', key: 'T', go: () => startTutorial() }, { x: 24, y: 184, w: 230, h: 64, label: '說明手冊', key: 'H', go: () => openHandbook('title') }], BOOK_BTN = { x: W / 2 + 142, y: 496, w: 200, h: 64 }, SHAKE_BTN = { x: W / 2 - 130, y: 566, w: 260, h: 48 }, PAUSE_BTN = { x: W - 270, y: 16, w: 56, h: 56 };
 function toLogical(e) { return { x: (e.clientX - VIEW.x) / VIEW.s, y: (e.clientY - VIEW.y) / VIEW.s }; }
 canvas.addEventListener('pointerdown', e => {
   startAudio();
   if (e.pointerType === 'touch' || e.pointerType === 'pen') { if (!touchMode) { touchMode = true; fit(); } }
   const p = toLogical(e);
+  if (scene === 'play' && state.tut && inBox(p, TUT_SKIP)) { endTutorial(false); return; }
   if (scene === 'play' && touchMode && e.pointerType !== 'mouse') {
     if (p.x > PAUSE_BTN.x && p.x < PAUSE_BTN.x + PAUSE_BTN.w && p.y < PAUSE_BTN.y + PAUSE_BTN.h + 10) { hit.add('KeyP'); return; }
     if (Math.hypot(p.x - DODGE_BTN.x, p.y - DODGE_BTN.y) < DODGE_BTN.r + 20) { touch.dodge = true; return; }
@@ -252,7 +254,7 @@ function noise(dur, vol, freq, q = 1) {
 const sfxLast = {}; let sfxN = 0;
 function sfx(name) {
   if (!audio || muted) return;
-  const now = audio.ac.currentTime, gap = { kill: 0.05, sword: 0.08, tide: 0.2, hit: 0.05 }[name] || 0.04;
+  const now = audio.ac.currentTime, gap = { ice: 0.07, kill: 0.05, sword: 0.08, tide: 0.2, hit: 0.05 }[name] || 0.04;
   if (now - (sfxLast[name] || 0) < gap) return; sfxLast[name] = now; sfxN++;
   const v = 1 + (sfxN % 5) * 0.03;
   switch (name) {
@@ -279,6 +281,7 @@ function sfx(name) {
     case 'volley': [587, 880, 1175].forEach((f, i) => setTimeout(() => tone(f, 0.3, 'sine', 0.13), i * 35)); noise(0.18, 0.08, 4200, 0.8); break;
     case 'shout': tone(523, 0.14, 'sawtooth', 0.09, 1.5); tone(784, 0.2, 'triangle', 0.12); break;
     case 'lit': [523, 659, 784, 1047, 1319].forEach((f, i) => setTimeout(() => tone(f, 0.26, 'triangle', 0.13), i * 55)); break;
+    case 'ice': tone(1800 * v, 0.12, 'triangle', 0.07, 0.6); noise(0.12, 0.1, 6000, 1.2); break;
     case 'fuse': [262, 392, 523, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.5, 'triangle', 0.14), i * 90)); noise(0.6, 0.1, 1200, 0.6); break;
     case 'combo': [784, 1175].forEach((f, i) => setTimeout(() => tone(f, 0.2, 'triangle', 0.12), i * 70)); break;
     case 'chest': [392, 494, 587, 784].forEach((f, i) => setTimeout(() => tone(f, 0.22, 'triangle', 0.12), i * 90)); break;
@@ -367,10 +370,15 @@ const scenes = {
   title: {
     update(dt) {
       uiT += dt;
-      if (confirmKey() || touch.taps.length) { scene = 'traveler'; touch.taps.length = 0; }
+      const hit2 = TITLE_BTNS.find(b => pressed('Key' + b.key) || touch.taps.some(p => inBox(p, b)));
+      if (hit2) { touch.taps.length = 0; sfx('pick'); hit2.go(); return; }
+      if (confirmKey() || touch.taps.length) { btnSel = 0; scene = taught || window.GAME_CLOCK ? 'traveler' : 'ask'; touch.taps.length = 0; }
     },
     draw() { renderMenuView(); drawTitle(); },
   },
+  ask: { update() { btnScene(ASK_BTNS, () => { scene = 'title'; }); }, draw() { renderMenuView(); drawAsk(); } }, // asked once, on this device
+  taught: { update() { btnScene(TAUGHT_BTNS); }, draw() { renderMenuView(); drawTaught(); } },
+  handbook: { update: updateHandbook, draw() { renderMenuView(); drawHandbook(); } },
   traveler: { // first choice: who walks; then artifact, then pick: the first trigram
     update(dt) {
       uiT += dt;
@@ -412,20 +420,22 @@ const scenes = {
   play: {
     update(dt) {
       if (pressed('KeyP') || pressed('Escape') || pressed('PadStart')) { scene = 'pause'; return; }
-      const m = readMove();
+      if (state.tut && pressed('KeyK')) { endTutorial(false); return; }
+      const m = readMove(); uiT += dt;
       let dodge = pressed('Space') || pressed('PadA') || touch.dodge; touch.dodge = false; touch.taps.length = 0;
       if (state.stop > 0) { state.stop -= dt; if (dodge) dodgeKept = true; return; } // frozen a moment: a dodge pressed now goes off after it
       dodge = dodge || dodgeKept; dodgeKept = false;
       const mx = quant(m.x), mz = quant(m.z);
       recordStep(mx, mz, dodge); simStep(dt, mx, mz, dodge); recordAfter();
+      if (state.tut) { state.dead = false; tutorialStep(dt); if (scene !== 'play') return; }
       if (state.dead) { recordEnd('died'); scene = 'over'; state.gained = '生命歸零'; events.push({ type: 'over' }); return; }
       if (state.chestReady > 0) { CHEST = { got: openChest(), t: 0, shown: 0 }; scene = 'chest'; touch.stick = null; sfx('chest'); return; }
       if (state.phase === 'clear' && state.clearT > 2.0) {
         SETTLE = { entry: changeLine(), t: 0, minT: 3.6, detail: false }; keepRecord(SETTLE.entry); recordStage(SETTLE.entry); if (SETTLE.entry.stage > 1) recordEnd('finished'); scene = 'settle'; sfx('flip'); return;
       }
-      if (state.pending > 0) { LV = { cards: genCards(), sel: 0, t: 0 }; scene = 'levelup'; touch.stick = null; }
+      if (state.pending > 0) { LV = { cards: state.tut ? tutorialCards() : genCards(), sel: 0, t: 0 }; scene = 'levelup'; touch.stick = null; }
     },
-    draw() { renderWorld(); drawHud(); },
+    draw() { renderWorld(); drawHud(); if (state.tut) drawTutorial(); },
   },
   levelup: {
     update(dt) {
@@ -459,6 +469,7 @@ const scenes = {
     update(dt) {
       uiT += dt;
       if (pressed('KeyV') || touch.taps.some(p => inBox(p, SHAKE_BTN))) { touch.taps.length = 0; setShake(!shakeOn); return; }
+      if (pressed('KeyH') || touch.taps.some(p => inBox(p, BOOK_BTN))) { touch.taps.length = 0; openHandbook('pause'); return; }
       if (pressed('KeyP') || pressed('Escape') || pressed('PadStart') || touch.taps.length) { scene = 'play'; touch.taps.length = 0; }
     },
     draw() { renderWorld(); drawHud(); drawPause(); },
@@ -544,12 +555,13 @@ function renderWorld() {
   list.push({ kind: tune.traveler === 2 ? 'playerF' : 'player', x: cx, z: cz, yaw: p.face, s: FIG_S, bob: p.dash > 0 ? 0.15 : Math.abs(Math.sin(t * 9)) * (p.moving ? 0.07 : 0.02), flash: pf, squash: p.dash > 0 ? 0.85 : 1,
     tint: p.inv > 0 ? col('#bff0ff') : null, tintK: 0.6 });
   for (const e of state.enemies) {
-    const tint = e.burn > 0 ? col('#ff8a50') : e.slow > 0 ? col(TRIGRAMS.kan.hex) : null;
+    const tint = e.frozen > 0 ? col('#c8f0ff') : e.burn > 0 ? col('#ff8a50') : e.slow > 0 ? col(TRIGRAMS.kan.hex) : null;
     let bob = 0, squash = 1;
-    if (e.kind === 'chaser') bob = Math.abs(Math.sin(t * 8 + e.phase)) * 0.12;
+    if (e.frozen > 0) bob = 0; // still as ice
+    else if (e.kind === 'chaser') bob = Math.abs(Math.sin(t * 8 + e.phase)) * 0.12;
     else if (e.kind === 'archer') bob = 0.35 + Math.sin(t * 3 + e.phase) * 0.12;
     else if (e.mode === 'wind' || e.mode === 'bwind') squash = 0.88;
-    list.push({ kind: e.kind, x: e.x, z: e.z, yaw: e.yaw, s: FIG_S, bob, squash, flash: e.flash * 0.8, tint, tintK: 0.4 });
+    list.push({ kind: e.kind, x: e.x, z: e.z, yaw: e.yaw, s: FIG_S, bob, squash, flash: e.flash * 0.8, tint, tintK: e.frozen > 0 ? 0.85 : 0.4 });
   }
   drawFigures(list, t);
   const F = R3.fx, G = R3.geos;
@@ -630,6 +642,9 @@ function renderWorld() {
     } else if (f.type === 'sweep') { // 巽 in a volley: the blades sweep outward
       const r = q(0.6 + (f.r - 0.6) * k), m = F.friendly.get(ringGeo(Math.max(0, r - 0.5), r)); m.position.set(f.x, 0.5, f.z);
       m.material.color.set(TRIGRAMS.xun.hex); m.material.opacity = 0.7 * (1 - k * 0.6) * fa;
+    } else if (f.type === 'ice') { // shards fly out over a pale ring
+      const m = F.friendly.get(ringGeo(q(Math.max(0, f.r * k - 0.35)), q(f.r * k + 0.05))); m.position.set(f.x, 0.09, f.z); m.material.color.set('#dff6ff'); m.material.opacity = 0.85 * (1 - k) * fa;
+      for (let i = 0; i < 7; i++) { const a = f.a + i / 7 * TAU, d = f.r * (0.2 + 0.8 * k); F.ice.add(trs(f.x + Math.sin(a) * d, 0.5 + Math.sin(Math.PI * k) * 0.9, f.z + Math.cos(a) * d, k * 7 + i, a, k * 5, 0.14 * (1 - k * 0.6), 0.5 * (1 - k * 0.6), 0.14 * (1 - k * 0.6)), col('#c8f0ff')); }
     } else if (f.type === 'gulp') { // 兌: the rim rushes in with the crowd
       const r = q(Math.max(0.4, f.r * (1 - k))), m = F.friendly.get(ringGeo(Math.max(0, r - 0.5), r)); m.position.set(f.x, 0.1, f.z);
       m.material.color.set('#f6f4ff'); m.material.opacity = 0.9 * fa;
@@ -662,6 +677,11 @@ function renderWorld() {
   }
   for (const g of state.gems) F.gem.add(trs(g.x, 0.42 + Math.sin(t * 3 + g.x) * 0.08, g.z, 0, t * 2 + g.z, 0, 0.17, 0.26, 0.17), col(g.v >= 10 ? '#e0a8ff' : g.v >= 3 ? '#8fe8ff' : '#fff0a8'));
   for (const q2 of state.pills) F.pill.add(trs(q2.x, 0.5, q2.z, 0, 0, Math.PI / 2, 0.22, 0.2, 0.22), col('#ff6a5a'));
+  for (const k of state.rocks) { // rolling rocks, with a trail of dust
+    const up = 0.55 + 0.7 * Math.sin(Math.PI * Math.min(1, (k.far - k.left) / 2.5)), l = Math.hypot(k.vx, k.vz);
+    F.rock.add(trs(k.x, up, k.z, k.spin, Math.atan2(k.vx, k.vz), 0, 0.5, 0.46, 0.5), col('#a08a6c'));
+    for (let i = 1; i <= 3; i++) F.puff.add(trs(k.x - k.vx / l * i * 0.6, 0.35, k.z - k.vz / l * i * 0.6, 0, 0, 0, 0.26 - i * 0.05, 0.26 - i * 0.05, 0.26 - i * 0.05), col('#e6dcc6'));
+  }
   for (const d of state.chests) { // the chest: a box, a lid, a gold band, and a beam seen from afar
     const y = 0.42 + Math.abs(Math.sin(t * 3)) * 0.12, a = t * 0.6;
     F.chest.add(trs(d.x, y, d.z, 0, a, 0, 1.3, 0.7, 0.9), col('#a5532a')); F.chest.add(trs(d.x, y + 0.45, d.z, 0, a, 0, 1.4, 0.26, 1.0), col('#c9702f'));
@@ -679,6 +699,7 @@ function renderWorld() {
   for (const e of state.enemies) {
     const top = e.kind === 'boss' ? 4.6 : e.kind === 'elite' ? 2.4 : e.kind === 'charger' ? 1.6 : 1.9;
     if (e.burn > 0) F.flame.add(trs(e.x, top - 0.2 + Math.sin(t * 20 + e.phase) * 0.05, e.z, 0, 0, 0, 0.16, 0.4, 0.16), col('#ff8a30'));
+    if (e.frozen > 0) for (let i = 0; i < 4; i++) { const a = e.phase + i / 4 * TAU; F.ice.add(trs(e.x + Math.sin(a) * e.r, 0.3, e.z + Math.cos(a) * e.r, 0.3 * Math.cos(a), a, -0.3 * Math.sin(a), 0.16, 0.7, 0.16), col('#dff6ff')); }
     if (e.slow > 0 && e.slowF > 0) F.ripple.add(trs(e.x, 0.07, e.z, 0, 0, 0, e.r + 0.25, 1, e.r + 0.25), col(TRIGRAMS.kan.hex));
   }
   for (const b of state.bolts) {

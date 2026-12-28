@@ -68,12 +68,12 @@ const BOOST_ORDER = ['speed', 'magnet', 'haste'];
 // Fusions (GDD ch.05): the artifact is the upper trigram, the skill the lower. The first six.
 const ART_TRI = { mirror: 'kan', seal: 'gen' };
 const FUSIONS = {
-  mirror: { qian: { what: '劍氣命中的敵人走慢 {%fuseSlow}，持續 {fuseSlowTime} 秒；天行傷害變成 {fuseDmg} 倍', limit: '菁英只慢一半，守衛不受影響' },
-    li: { what: '火球炸到的敵人走慢 {%fuseSlow}，持續 {fuseSlowTime} 秒；燎原傷害變成 {fuseDmg} 倍', limit: '菁英只慢一半，守衛不受影響' },
-    dui: { what: '被吸住的敵人在水澤消失後仍走慢 {%fuseSlow}，持續 {fuseSlowTime} 秒；匯澤傷害變成 {fuseDmg} 倍', limit: '菁英只慢一半，守衛不受影響' } },
-  seal: { qian: { what: '劍氣把敵人震退 {fusePush} 公尺；天行傷害變成 {fuseDmg} 倍', limit: '同一敵人每 {fusePushEvery} 秒一次；菁英與守衛推不動' },
-    li: { what: '火球把敵人從爆炸中心震退 {fusePush} 公尺；燎原傷害變成 {fuseDmg} 倍', limit: '同一敵人每 {fusePushEvery} 秒一次；菁英與守衛推不動' },
-    dui: { what: '水澤消失時炸開，傷害 {%fuseBurst}，並把圈內敵人震飛 {fuseThrow} 公尺；匯澤傷害變成 {fuseDmg} 倍', limit: '爆炸不會暴擊；菁英與守衛推不動' } },
+  mirror: { qian: { what: '劍氣不限穿透人數，命中的敵人結冰 {fuseFreeze} 秒；打倒的敵人碎裂，傷到旁邊的敵人', limit: '菁英只會變慢，守衛不受影響；碎冰不會再引發碎裂' },
+    li: { what: '火球炸到的敵人結冰 {fuseFreeze} 秒；打倒的敵人碎裂，傷到旁邊的敵人', limit: '菁英只會變慢，守衛不受影響；碎冰不會再引發碎裂' },
+    dui: { what: '水澤消失時，圈內敵人全部結冰 {fuseFreeze} 秒；結冰時被打倒就碎裂，傷到旁邊的敵人', limit: '菁英只會變慢，守衛不受影響；碎冰不會再引發碎裂' } },
+  seal: { qian: { what: '劍氣不限穿透人數；被打倒的敵人化成滾石飛出去，撞傷並推開一路上的敵人', limit: '一顆滾石最多撞 {fuseRockHits} 名；滾石撞倒的不會再變成滾石' },
+    li: { what: '被火球打倒的敵人化成滾石，從爆炸中心向外飛，撞傷並推開一路上的敵人', limit: '一顆滾石最多撞 {fuseRockHits} 名；滾石撞倒的不會再變成滾石' },
+    dui: { what: '水澤消失時炸開，傷害 {%fuseBurst}；被打倒的敵人化成滾石向四面飛，撞傷一路上的敵人', limit: '一顆滾石最多撞 {fuseRockHits} 名；滾石撞倒的不會再變成滾石' } },
 };
 const fusionOf = (art, key) => FUSIONS[art] && FUSIONS[art][key] ? { ...FUSIONS[art][key], art, key, bits: [...TRIGRAMS[key].bits, ...TRIGRAMS[ART_TRI[art]].bits] } : null;
 

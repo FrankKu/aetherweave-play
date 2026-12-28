@@ -191,11 +191,13 @@ function drawHud() {
     text(String(state.combo), x, y, (38 + Math.min(22, state.combo / 20) + 7 * pop) * U, state.combo >= 200 ? '#ff9a5a' : state.combo >= 50 ? '#ffd860' : PAPER);
     text('連殺', x, y + 36 * U, 16 * U, '#e8dcb0'); bar(x - 45 * U, y + 50 * U, 90 * U, 4 * U, 1 - since / tune.comboGap, '#ffd860'); ctx.globalAlpha = 1;
   }
-  for (const c of state.chests) { // an arrow at the edge toward a chest out of sight
+  const far = state.chests.map(c => ({ x: c.x, z: c.z, word: '寶箱', c: '#ffd860' }));
+  if (p.hp < p.maxHp * 0.7) for (const q of state.pills) if (!q.fly) far.push({ x: q.x, z: q.z, word: '回復丹', c: '#ff9a8a' }); // hurt: where the pill lies
+  for (const c of far) { // an arrow at the edge toward what is out of sight
     const p2 = project(c.x, 0.5, c.z); if (p2 && p2.x > 60 && p2.x < W - 60 && p2.y > 60 && p2.y < H - 60) continue;
     const a = Math.atan2(c.z - p.z, c.x - p.x), x = W / 2 + Math.cos(a) * 330, y = H / 2 + Math.sin(a) * 210;
-    ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.fillStyle = '#ffd860'; ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(24, 0); ctx.lineTo(-12, 16); ctx.lineTo(-4, 0); ctx.lineTo(-12, -16); ctx.closePath(); ctx.stroke(); ctx.fill(); ctx.restore();
-    text('寶箱', x, y + 30, 15 * U, '#ffd860');
+    ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.fillStyle = c.c; ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(24, 0); ctx.lineTo(-12, 16); ctx.lineTo(-4, 0); ctx.lineTo(-12, -16); ctx.closePath(); ctx.stroke(); ctx.fill(); ctx.restore();
+    text(c.word, x, y + 30, 15 * U, c.c);
   }
   if (state.shout) { // the deed just done, called out over the field
     const S = state.shout, k = (state.totalTime - S.t) / 0.95;
@@ -270,19 +272,20 @@ function drawTouch() {
 // ---- Cards --------------------------------------------------------------------------------
 // {key} is that config.js value, {%key} the same as a percentage: a card always says what the fight uses.
 const fillText = (s, grown = 1, key = '') => s.replace('{cd}', () => (Math.round((state && state.skills ? cdOf(key) : tune[(key === 'xun' ? 'xunFly' : key) + 'Cd'] / tune.castRate) * 10) / 10)).replace(/\{([%*]?)(\w+)\}/g, (_, p, k) => p === '%' ? `${Math.round(tune[k] * 1000) / 10}%` : String(p ? Math.round(tune[k] * grown * 10) / 10 : tune[k]));
+const MORE_WORD = { qian: '劍氣', xun: '飛刃', gen: '地裂', zhen: '落雷', li: '火球' }; // what a few levels add one of
 const AREA_WORD = { qian: '寬度', gen: '長度' }; // what a level widens, where it is not a circle
 function cardText(c) {
   const T = TRIGRAMS[c.key];
   if (c.type === 'new') return { tag: '新卦', what: fillText(T.what), when: fillText(T.when, 1, c.key), limit: fillText(T.limit), name: `${T.ch} · ${T.skill}`, sub: 'Lv 1' };
   if (c.type === 'up') {
     const s = skill(c.key), nl = s.lv + 1, dmg = lv => Math.round(100 * lvMul({ lv })), area = lv => Math.round(100 * lvArea({ lv }));
-    return { tag: '升級', what: `傷害 ${dmg(s.lv)}% → ${dmg(nl)}%，${AREA_WORD[c.key] || '範圍'} ${area(s.lv)}% → ${area(nl)}%`, when: '立即生效', limit: nl < tune.maxLevel ? `下一級（Lv ${nl + 1}）可選一項強化` : '已是最高等級', name: `${T.ch} · ${T.skill}`, sub: `Lv ${s.lv} → ${nl}` };
+    return { tag: '升級', what: `傷害 ${dmg(s.lv)}% → ${dmg(nl)}%，${AREA_WORD[c.key] || '範圍'} ${area(s.lv)}% → ${area(nl)}%${MORE_WORD[c.key] && manyOf({ lv: nl }) > manyOf(s) ? `；每次多一${{ qian: '道', gen: '處', zhen: '道' }[c.key] || '枚'}${MORE_WORD[c.key]}，打不同的敵人` : ''}`, when: '立即生效', limit: nl < tune.maxLevel ? `下一級（Lv ${nl + 1}）可選一項強化` : '已是最高等級', name: `${T.ch} · ${T.skill}`, sub: `Lv ${s.lv} → ${nl}` };
   }
   if (c.type === 'branch') {
     const b = BRANCHES[c.key].find(b => b.id === c.id), lv = skill(c.key).lv;
     return { tag: '強化', what: fillText(b.what, lvArea({ lv })), when: fillText(b.when), limit: fillText(b.limit), name: `${T.ch} · ${b.name}`, sub: `${T.skill}　Lv ${lv} → ${lv + 1}` };
   }
-  if (c.type === 'fuse') { const F = fusionOf(state.art.key, c.key); return { tag: '融合', what: fillText(F.what), when: `${T.ch}・${T.skill}每次命中；道器照常觸發齊發`, limit: `${fillText(F.limit)}；每局只能融合一次`, name: `本命卦 ${hexName(F.bits)}`, sub: `${ARTIFACTS[state.art.key].name} ＋ ${T.ch}・${T.skill}` }; }
+  if (c.type === 'fuse') { const F = fusionOf(state.art.key, c.key); return { tag: '融合', what: `${fillText(F.what)}${c.key === 'dui' ? '' : `。${T.skill}傷害 ${tune.fuseDmg} 倍`}`, when: `${T.ch}・${T.skill}命中時；道器照常齊發`, limit: `${fillText(F.limit)}；每局只能融合一次`, name: `本命卦 ${hexName(F.bits)}`, sub: `${ARTIFACTS[state.art.key].name} ＋ ${T.ch}・${T.skill}` }; }
   return { tag: '回復', what: '回復 30 點生命', when: '立即', limit: '不超過上限', name: '養息', sub: '' };
 }
 function drawCard(x, y, w, h, c, sel, U) {
@@ -370,6 +373,7 @@ function drawTitle() {
   const blink = 0.6 + 0.4 * Math.sin(uiT * 4);
   ctx.globalAlpha = blink; text(touchMode ? '點一下開始' : 'Enter／點擊 開始', W / 2, H - 40, 26, '#fff'); ctx.globalAlpha = 1;
   drawFsBtn(616);
+  for (const b of TITLE_BTNS) { ctx.fillStyle = 'rgba(28,22,44,0.92)'; roundRect(b.x, b.y, b.w, b.h, 12); ctx.fill(); ctx.strokeStyle = GOLD; ctx.lineWidth = 2; roundRect(b.x, b.y, b.w, b.h, 12); ctx.stroke(); text(b.label + (touchMode ? '' : `（${b.key}）`), b.x + b.w / 2, b.y + b.h / 2, 22, PAPER); }
 }
 function artifactBoxes() { // the artifacts, then a random one
   const n = ARTIFACT_ORDER.length + 1, w = 370, h = 492, g = 28, x0 = W / 2 - (n * w + (n - 1) * g) / 2;
@@ -439,8 +443,9 @@ function drawPick(sel) {
 function drawPause() {
   ctx.fillStyle = 'rgba(10,8,20,0.6)'; ctx.fillRect(0, 0, W, H);
   text('暫停', W / 2, 200, 56, PAPER);
-  CONTROLS.forEach((c, i) => text(c, W / 2, 290 + i * 34, 20, '#d8d0e8'));
+  (touchMode ? ['左半螢幕拖曳：移動', `右下按鈕：閃避（衝刺 ${tune.dodgeDist} 公尺，前 ${tune.dodgeInvuln} 秒無敵）`, '卦技自動施放；升級時點卡片三選一', '看到「閃！」時閃避，就算成功'] : CONTROLS).forEach((c, i) => text(c, W / 2 - 40, 290 + i * 34, 20, '#d8d0e8'));
   drawFsBtn(528);
+  { const b = BOOK_BTN; ctx.fillStyle = 'rgba(28,22,44,0.92)'; roundRect(b.x, b.y, b.w, b.h, 12); ctx.fill(); ctx.strokeStyle = GOLD; ctx.lineWidth = 2; roundRect(b.x, b.y, b.w, b.h, 12); ctx.stroke(); text('說明手冊' + (touchMode ? '' : '（H）'), b.x + b.w / 2, b.y + b.h / 2, 20, PAPER); }
   { const b = SHAKE_BTN; panel(b.x, b.y, b.w, b.h, 0.7); text(`畫面震動：${shakeOn ? '開' : '關'}${touchMode ? '' : '（V）'}`, b.x + b.w / 2, b.y + b.h / 2, 19, PAPER); }
   { // what lights each line
     const x = 890, y = 190, rows = state.rec ? yaoRows() : [];

@@ -5,7 +5,7 @@
 // and written out when the player asks. Nothing is ever sent anywhere. evidence/read-record.js reads it.
 // The inputs and the seed are enough to play the run again step by step.
 'use strict';
-const RECORD_BUILD = 'iteration-17';
+const RECORD_BUILD = 'iteration-20';
 const RUNS_KEY = 'aetherweave.runs', RUNS_MAX = 8;
 let LOG = null, logged = 0; // the run being recorded; how far into events it has read
 const r2 = v => Math.round(v * 100) / 100;
@@ -52,7 +52,7 @@ function recordFrame(dt) { // how smooth it ran: every ten seconds of play, fram
 }
 function recordEnd(how) { // the run is over: keep it on this device
   if (!LOG || LOG.end) return;
-  LOG.end = how; LOG.total = { time: r2(state.totalTime), kills: state.kills, level: state.level, comboBest: state.comboBest, chests: state.chestsOpened, fused: state.fused ? { name: state.fused.name, at: r2(state.fused.at) } : null,
+  LOG.end = how; LOG.total = { time: r2(state.totalTime), kills: state.kills, level: state.level, comboBest: state.comboBest, chests: state.chestsOpened, fused: state.fused ? { name: state.fused.name, at: r2(state.fused.at), shatters: state.shatters, rocks: state.rocksMade } : null,
     damage: roundAll(state.dmgBy), felledBy: { ...state.killBy }, felled: { ...state.killKind }, hurtBy: roundAll(state.hurtBy), boosts: { ...state.boosts }, skills: state.skills.map(s => ({ key: s.key, lv: s.lv, br: Object.keys(s.br) })) };
   if (how !== 'finished' && how !== 'died' && LOG.steps < 300) return; // left within five seconds: nothing to learn
   let all = storedRuns(); all.push(LOG);

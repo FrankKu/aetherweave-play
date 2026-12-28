@@ -574,6 +574,8 @@ function buildEffects() {
   E.sword = new InstPool(G.octa, new THREE.MeshBasicMaterial({ color: 0xffffff }), 120, 3);
   E.blade = new InstPool(G.blade, mix(0.9), 48, 3);
   const drop = () => new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x303030 });
+  E.rock = new InstPool(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true }), 100, 3);
+  E.ice = new InstPool(G.octa, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 }), 900, 3);
   E.chest = new InstPool(G.box, drop(), 12, 3);
   E.boostSpeed = new InstPool(G.leaf, drop(), 20, 3); E.boostMagnet = new InstPool(G.shoe, drop(), 20, 3); E.boostHaste = new InstPool(G.cone, drop(), 40, 3);
   E.ball = new InstPool(G.sphere, new THREE.MeshBasicMaterial({ color: 0xffffff }), 40, 3);

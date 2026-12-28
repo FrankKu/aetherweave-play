@@ -46,6 +46,7 @@
     pillChance: R(0.002, 0, 0.1, 0.001),    // chance a kill drops a healing pill
     pillEvery: R(35, 5, 300, 5),            // s: with none for this long, the next kill drops one
     pillLowEvery: R(15, 3, 120, 1), pillLow: R(0.4, 0, 1, 0.05), // the same while you are under this share of HP
+    pillLast: R(25, 5, 300, 5),            // s one lies before it fades, so a far one cannot keep the next from coming
     pillHeal: R(1, 0.1, 1, 0.05),           // share of max HP; it flies to you like a gem, and only once you are hurt
     // ---- Drops that last the run, each kind up to boostMax. A kill drops one by chance, an elite always
     boostChance: R(0.002, 0, 0.1, 0.001),
@@ -107,6 +108,7 @@
     dotTick: R(1, 0.2, 2, 0.1),             // s between two ticks of damage over time
     lvDmg: R(0.4, 0, 1, 0.01),              // added to a skill's own damage at levels 2, 4, 6 and 8
     lvArea: R(0.2, 0, 0.5, 0.01),          // added to its radius, length or width at the same levels
+    moreEvery: R(4, 1, 9, 1),               // levels between one more sword, blade, bolt, fireball or ridge-quake a cast, each at another enemy: 乾, 巽, 震, 離, 艮
     castRate: R(1.4, 0.5, 3, 0.05),         // attack speed of every skill: a cooldown is its own seconds divided by this and what follows
     lvHaste: R(0.03, 0, 0.2, 0.005),        // attack speed added by each character level
     castSpace: R(0.12, 0, 0.5, 0.02),       // s between two skills that come ready together, so they follow on instead of all at once
@@ -124,8 +126,12 @@
     // ---- Fusion (GDD ch.05): a skill at full level and the artifact make a hexagram of your own, once a run
     fuseLevel: R(8, 2, 8, 1),
     fuseDmg: R(1.5, 1, 4, 0.1),             // (provisional, not in the GDD's first table) times the fused skill's own damage: it must feel like a reward
-    fuseSlow: R(0.25, 0, 0.9, 0.05), fuseSlowTime: R(2, 0.5, 6, 0.1), // 古鏡: walking speed taken, s
+    fuseDmgDui: R(1, 1, 4, 0.1),            // 兌 is strong as it is: its reward is what the lake does as it closes
+    fuseFreeze: R(0.9, 0, 4, 0.1), fuseFreezeEvery: R(3, 0.5, 20, 0.5), // 古鏡: s an ordinary enemy is frozen, and before it can be again
+    fuseShatter: R(0.4, 0, 3, 0.05), fuseShatterR: R(2.2, 0.5, 6, 0.1), // a frozen one, or one the fused skill fells, shatters: share of B, m
     fusePush: R(1.5, 0, 6, 0.1), fusePushEvery: R(2, 0.2, 10, 0.1), // 銅印: m, s before the same enemy again
+    fuseRock: R(0.4, 0, 3, 0.05), fuseRockDist: R(7, 1, 20, 0.5), fuseRockHits: R(4, 1, 20, 1), // 銅印: what the fused skill fells flies off as a rock: share of B, m, enemies one rock strikes
+    fuseRockSpeed: R(15, 3, 40, 1), fuseRockR: R(0.6, 0.2, 2, 0.05), fuseRockMax: R(36, 1, 100, 1), // m/s, m, rocks at once
     fuseBurst: R(0.8, 0, 4, 0.05), fuseThrow: R(3, 0, 8, 0.1), // 山澤損: as the lake closes, share of B, m thrown out
 
     // ---- 乾 天行 (sword light through a line of enemies)
@@ -142,7 +148,7 @@
     xunSlowAfter: R(1, 0.1, 5, 0.1),        // s standing still before they slow again
     xunSpin: R(5.2, 0.5, 12, 0.1), xunFastSpin: R(1.5, 1, 3, 0.05), // rad/s, times (provisional): two blades come round about once per gap
     xunHitR: R(0.55, 0.1, 1.5, 0.05),       // m (provisional)
-    xunFlyCd: R(1.5, 0.3, 6, 0.1), xunFlyCoef: R(0.5, 0.1, 3, 0.05), xunFlyPierce: R(3, 1, 20, 1), // a blade thrown at an enemy outside the circle
+    xunFlyCd: R(1.5, 0.3, 6, 0.1), xunFlyCoef: R(0.5, 0.1, 3, 0.05), xunFlyPierce: R(5, 1, 20, 1), // a blade thrown at an enemy outside the circle
     xunFlySpeed: R(16, 5, 40, 1), // m/s (provisional)
     xunMoreN: R(1, 1, 6, 1), xunMoreRadius: R(0.25, 0, 1, 0.05), // 旋陣
     xunGustTime: R(2, 0.5, 8, 0.5), xunGustCoef: R(0.4, 0.1, 2, 0.05), // 留風: per second
@@ -156,7 +162,8 @@
     kanBigRadius: R(7.7, 1, 18, 0.1),         // 漫潮
     kanEchoDelay: R(0.6, 0.1, 2, 0.05), kanEchoMult: R(0.5, 0.1, 1, 0.05), // 疊浪
     // ---- 艮 不動 (a ridge of rock that stops arrows)
-    genCd: R(3, 0.5, 8, 0.1), genCoef: R(1.2, 0.1, 4, 0.05), genLen: R(4, 1, 8, 0.1), genWide: R(0.5, 0.2, 2, 0.05), genTime: R(2, 0.5, 8, 0.1),
+    genCd: R(3, 0.5, 8, 0.1), genCoef: R(1.2, 0.1, 4, 0.05), genLen: R(4, 1, 8, 0.1), genWide: R(0.5, 0.2, 2, 0.05), genQuake: R(1.5, 0, 5, 0.1), // m round the rising rock that is struck too
+    genTime: R(2, 0.5, 8, 0.1),
     genMinLen: R(1, 0.5, 3, 0.1),           // m: at the rim it is cut short; shorter than this, only the hit is left (provisional)
     genLenUp: R(0.35, 0, 1, 0.05),          // 山壁
     genReturnCoef: R(0.7, 0.1, 3, 0.05),    // 震返

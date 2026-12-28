@@ -24,7 +24,7 @@ function newRun(firstKey, artKey) {
   state.kills = 0; state.totalTime = 0; state.combo = 0; state.comboAt = -9; state.comboBest = 0;
   state.dmgBy = {}; state.killBy = {}; state.killKind = {}; state.hurtBy = {}; // for the run's record
   state.pillAt = 0; state.boostAt = 0; state.boostN = 0;
-  state.fused = null; // the run's own hexagram, once made
+  state.fused = null; state.shatters = 0; state.rocksMade = 0; // the run's own hexagram, once made
   state.shake = 0; state.stop = 0; state.stopAt = -9; state.chestReady = 0; state.chestsOpened = 0;
   state.boosts = { speed: 0, magnet: 0, haste: 0 }; state.castWait = 0;
   state.art = { key: artKey, t: 0, wait: 0, held: false, x: 0, z: 0 }; state.volleyN = 0; state.volleySeen = false;
@@ -38,7 +38,7 @@ function xpNeed(L) { return Math.round(tune.xpBase + tune.xpLin * (L - 1) + tune
 function startStage(n) {
   state.stage = n; state.world = worldFor(state.hex); state.law = state.world.law;
   state.stageT = 0; state.phase = 'horde'; state.clearT = 0;
-  state.enemies = []; state.shots = []; state.balls = []; state.bolts = []; state.gems = []; state.pills = []; state.drops = []; state.chests = [];
+  state.enemies = []; state.shots = []; state.balls = []; state.bolts = []; state.gems = []; state.pills = []; state.drops = []; state.chests = []; state.rocks = [];
   state.fx = []; state.pools = []; state.gusts = []; state.ridge = null; state.queue = []; state.deaths = []; state.nums = []; state.pops = []; state.hazards = []; state.toasts = []; state.banner = 0;
   state.spawn = { chaser: 0.5, charger: 0, archer: 0, elite: false, boss: false, minion: 0, minionA: 0 };
   state.shadowA0 = rng() * TAU; state.bossId = -1;
@@ -181,7 +181,7 @@ function spawnEnemy(kind, a, rOff = 0) {
   if (state.law === 'wind' && kind === 'chaser') spd *= 1.15;
   const e = { id: nextId++, kind, x, z, r: base.r, hp, maxHp: hp, spd, dmg: base.dmg, xp: base.xp,
     yaw: a + Math.PI, mode: 'move', st: kind === 'archer' ? 1 + rng() * 2 : 0.5 + rng(), touch: 0, flash: 0,
-    burn: 0, burnDps: 0, burnNext: 0, slow: 0, slowF: 0, slowA: 0, xunCd: 0, pack: 1, held: false, pushT: 0, pushX: 0, pushZ: 0, pushAt: -9, pool: null, yank: 0,
+    burn: 0, burnDps: 0, burnNext: 0, slow: 0, slowF: 0, slowA: 0, xunCd: 0, pack: 1, held: false, frozen: 0, frozeAt: -99, pushT: 0, pushX: 0, pushZ: 0, pushAt: -9, pool: null, yank: 0,
     crowd: false, dirX: 0, dirZ: 0, left: 0, credit: false, hitP: false, hz: null, combo: 0,
     atk: 0, waves: 0, waveT: 0, phase: rng() * TAU, dead: false };
   e.counts = state.phase === 'horde'; // not the guardian nor what he calls: those never end
@@ -192,6 +192,7 @@ function spawnEnemy(kind, a, rOff = 0) {
 function rescaleHp(k) { for (const e of state.enemies) { e.hp *= k; e.maxHp *= k; } } // the panel moved enemyHpScale: those on the field too
 
 function spawner(dt) {
+  if (state.tut) return; // the lesson brings its own enemies
   const t = state.stageT, S = state.spawn;
   const rate = tune.spawnSpeed * (state.stage > 1 ? tune.stage2Rate : 1) * (state.law === 'plenty' ? tune.plentyCount : 1);
   const alive = state.enemies.length;
@@ -246,6 +247,7 @@ function updateEnemy(e, dt) {
   e.flash = Math.max(0, e.flash - dt * 6);
   e.touch = Math.max(0, e.touch - dt); e.xunCd = Math.max(0, e.xunCd - dt);
   if (e.slow > 0) { e.slow -= dt; if (e.slow <= 0) e.slowF = e.slowA = 0; }
+  if (e.frozen > 0) { e.frozen -= dt; if (e.hz) e.hz.rate = 0; return; } // ice: no step, no blow, no countdown
   const dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz) || 0.001;
   let slowF = e.slowF;
   for (const c of state.clouds) if (dist2(e.x, e.z, c.x, c.z) < c.r * c.r) slowF = Math.max(slowF, tune.cloudShadeSlow);
@@ -465,7 +467,7 @@ function fuse(key) {
   events.push({ type: 'fuse', key, art: F.art, name: state.fused.name });
 }
 function fusedHit(e, from) {
-  if (state.fused.art === 'mirror') applySlow(e, tune.fuseSlow, 0, tune.fuseSlowTime);
+  if (state.fused.art === 'mirror') { if (state.fused.key !== 'dui') freeze(e); } // the lake freezes as it closes
   else if (state.fused.key !== 'dui') pushAway(e, from || state.player, tune.fusePush); // the lake pushes as it closes, not as it draws in
 }
 function pushAway(e, from, dist) { // never one winding up or charging: its warning must not leap
@@ -474,10 +476,43 @@ function pushAway(e, from, dist) { // never one winding up or charging: its warn
   e.pushAt = state.totalTime; e.pushT = PUSH_TIME; e.pushX = dx / l * dist / PUSH_TIME; e.pushZ = dz / l * dist / PUSH_TIME;
 }
 const PUSH_TIME = 0.15;
+function freeze(e) { // 古鏡: it stops where it is, its warning with it
+  if (e.kind === 'boss') return;
+  if (e.kind === 'elite') { applySlow(e, 0.5, 0.5, 2); return; }
+  if (state.totalTime - e.frozeAt < tune.fuseFreezeEvery) return;
+  e.frozeAt = state.totalTime; e.frozen = tune.fuseFreeze;
+}
+// What the fused skill fells, or what falls while frozen, bursts into ice. Ice never makes more ice.
+function shatter(e, o) {
+  if (!state.fused || state.fused.art !== 'mirror' || o.ice || !(e.frozen > 0 || (o.src === state.fused.key && !o.proc && !o.dot))) return;
+  const x = e.x, z = e.z; state.shatters++;
+  state.fx.push({ type: 'ice', x, z, r: tune.fuseShatterR, a: e.phase, t: 0, dur: 0.32 }); sfx('ice');
+  state.queue.push(() => near(x, z, tune.fuseShatterR, f => damage(f, pct(tune.fuseShatter, skill(state.fused.key)), { src: state.fused.key, proc: true, ice: true })));
+}
+// 銅印: what the fused skill fells flies off as a rock, the way it was struck. A rock never makes a rock.
+function toRock(e, o) {
+  if (!state.fused || state.fused.art !== 'seal' || o.rock || o.dot || o.src !== state.fused.key || (o.proc && !o.burst) || state.rocks.length >= tune.fuseRockMax) return;
+  const from = o.from || state.player; let dx = from.vx ?? e.x - from.x, dz = from.vz ?? e.z - from.z; const l = Math.hypot(dx, dz);
+  if (l < 0.05) { dx = Math.sin(e.phase); dz = Math.cos(e.phase); } else { dx /= l; dz /= l; }
+  state.rocksMade++;
+  state.rocks.push({ x: e.x, z: e.z, vx: dx * tune.fuseRockSpeed, vz: dz * tune.fuseRockSpeed, left: tune.fuseRockDist, far: tune.fuseRockDist, spin: e.phase, hit: [], dmg: pct(tune.fuseRock, skill(state.fused.key)) });
+}
+function updateRocks(dt) {
+  for (const k of state.rocks) {
+    k.x += k.vx * dt; k.z += k.vz * dt; k.left -= tune.fuseRockSpeed * dt; k.spin += dt * 14;
+    near(k.x, k.z, tune.fuseRockR, e => {
+      if (k.hit.length >= tune.fuseRockHits || k.hit.includes(e.id)) return;
+      k.hit.push(e.id); damage(e, k.dmg, { src: state.fused.key, proc: true, rock: true }); if (!e.dead) pushAway(e, k, tune.fusePush); if (k.hit.length === 1) sfx('rock');
+    });
+    if (k.hit.length >= tune.fuseRockHits || Math.hypot(k.x, k.z) > state.radius) k.left = 0;
+  }
+  state.rocks = state.rocks.filter(k => k.left > 0);
+}
 function closeLake(b) { // 山澤損: what the lake held is blown apart
-  if (!state.fused || state.fused.key !== 'dui' || state.fused.art !== 'seal') return;
+  if (!state.fused || state.fused.key !== 'dui') return;
+  if (state.fused.art === 'mirror') { near(b.x, b.z, b.r, freeze); state.fx.push({ type: 'ice', x: b.x, z: b.z, r: b.r, a: 0, t: 0, dur: 0.4 }); sfx('ice'); return; }
   const hits = []; near(b.x, b.z, b.r, e => hits.push(e));
-  for (const e of hits) { damage(e, pct(tune.fuseBurst, skill('dui')), { src: 'dui', proc: true }); if (!e.dead) { e.held = false; e.pushAt = -9; pushAway(e, b, tune.fuseThrow); } }
+  for (const e of hits) { damage(e, pct(tune.fuseBurst, skill('dui')), { src: 'dui', proc: true, burst: true, from: b }); if (!e.dead) { e.held = false; e.pushAt = -9; pushAway(e, b, tune.fuseThrow); } }
   state.fx.push({ type: 'blast', x: b.x, z: b.z, r: b.r, t: 0, dur: 0.4, c: 'dui' }); sfx('blast'); if (hits.length >= 5) shake(0.2);
 }
 function applySlow(e, move, atk, time) {
@@ -538,6 +573,7 @@ function resolveDeaths() {
 }
 function kill(e, o) {
   const p = state.player, R = state.rec;
+  shatter(e, o); toRock(e, o);
   R.kills++; state.kills++;
   state.pops.push({ x: e.x, z: e.z, r: e.r, kind: e.kind, a: e.phase, t: 0, dur: 0.4 });
   state.score += e.xp;
@@ -558,7 +594,7 @@ function kill(e, o) {
 function dropLoot(e) {
   const now = state.totalTime, elite = e.kind === 'elite', p = state.player;
   // one lies on the ground at most: a store of them would undo every wound at once
-  if (state.pills.length) { /* wait till it is taken */ } else if (rng() < tune.pillChance || now - state.pillAt >= (p.hp < p.maxHp * tune.pillLow ? tune.pillLowEvery : tune.pillEvery)) { state.pillAt = now; state.pills.push({ x: e.x + 0.3, z: e.z }); }
+  if (state.pills.length) { /* wait till it is taken */ } else if (rng() < tune.pillChance || now - state.pillAt >= (p.hp < p.maxHp * tune.pillLow ? tune.pillLowEvery : tune.pillEvery)) { state.pillAt = now; state.pills.push({ x: e.x + 0.3, z: e.z, t: 0 }); }
   if (elite || rng() < tune.boostChance || now - state.boostAt >= (state.boostN ? tune.boostEvery : tune.boostFirst)) { state.boostAt = now; state.boostN++; dropBoost(e); }
   if (elite) state.chests.push({ x: e.x, z: e.z });
 }
@@ -655,9 +691,15 @@ function sweepXun(s) { // 巽: the blades sweep out once over all they can reach
 }
 
 // ---- Skills -------------------------------------------------------------------------------
-const lvMul = s => (1 + tune.lvDmg * Math.floor(s.lv / 2)) * (s.fused ? tune.fuseDmg : 1); // levels 2, 4, 6 and 8 raise a skill's own damage
+const lvMul = s => (1 + tune.lvDmg * Math.floor(s.lv / 2)) * (s.fused ? (s.key === 'dui' ? tune.fuseDmgDui : tune.fuseDmg) : 1); // levels 2, 4, 6 and 8 raise a skill's own damage
 const lvArea = s => 1 + tune.lvArea * Math.floor(s.lv / 2); // and its reach: a radius, 艮's length, 乾's width
 const reach = s => tune.detectRange * lvArea(s); // how far it finds a target, and flies: it grows with the skill
+const manyOf = s => 1 + Math.floor(s.lv / tune.moreEvery); // how many a cast sends, for the trigrams that aim
+function targets(range, n, skip = []) { // that many enemies to aim at, never one twice
+  const p = state.player, out = [];
+  while (out.length < n) { const t = target(p.x, p.z, range, [...skip, ...out]); if (!t) break; out.push(t); }
+  return out;
+}
 const worldDmg = () => state.law === 'cloud' ? tune.cloudDmgMult : 1;
 // A share of the base damage. With a skill, its level counts; without (a branch's added hit), not.
 const pct = (coef, s) => tune.baseDmg * coef * (s ? lvMul(s) : 1) * worldDmg();
@@ -667,13 +709,13 @@ const anyWithin = r => { const p = state.player; let y = false; near(p.x, p.z, r
 const qianSureNext = s => ((s.casts || 0) + 1) % tune.qianSureEvery === 0;
 
 function castQian(s) {
-  const p = state.player, t = target(p.x, p.z, reach(s));
-  if (!t) return false;
-  const crit = qianSureNext(s), base = Math.atan2(t.x - p.x, t.z - p.z);
+  const p = state.player, all = targets(reach(s), manyOf(s));
+  if (!all.length) return false;
+  const crit = qianSureNext(s), base = Math.atan2(all[0].x - p.x, all[0].z - p.z);
   s.casts = (s.casts || 0) + 1;
   const sword = (a, dmg) => state.shots.push({ x: p.x, z: p.z, vx: Math.sin(a) * tune.qianSpeed, vz: Math.cos(a) * tune.qianSpeed,
-    life: reach(s) / tune.qianSpeed, dmg, wide: lvArea(s), pierce: br('qian_pierce') ? tune.qianPierceUp : tune.qianPierce, hit: [], crit, volley: curVolley });
-  sword(base, pct(tune.qianCoef, s));
+    life: reach(s) / tune.qianSpeed, dmg, wide: lvArea(s), pierce: s.fused ? Infinity : br('qian_pierce') ? tune.qianPierceUp : tune.qianPierce, hit: [], crit, volley: curVolley });
+  for (const e of all) sword(Math.atan2(e.x - p.x, e.z - p.z), pct(tune.qianCoef, s));
   if (br('qian_side')) for (let i = 0; i < tune.qianSideN; i++) sword(base + (i % 2 ? -1 : 1) * tune.qianSideAngle * (1 + Math.floor(i / 2)), pct(tune.qianSideCoef));
   sfx('sword'); return true;
 }
@@ -687,18 +729,22 @@ function castKan(s) {
 }
 function castXun(s) { // the blade that flies: at an enemy the circle does not reach
   const p = state.player, r = bladeRadius() + tune.xunHitR * lvArea(s), inside = state.enemies.filter(e => dist2(p.x, p.z, e.x, e.z) < (r + e.r) * (r + e.r));
-  const t = target(p.x, p.z, reach(s), inside); if (!t) return false;
-  const a = Math.atan2(t.x - p.x, t.z - p.z);
+  const all = targets(reach(s), manyOf(s), inside); if (!all.length) return false;
+  for (const t of all) { const a = Math.atan2(t.x - p.x, t.z - p.z);
   state.shots.push({ src: 'xun', x: p.x, z: p.z, vx: Math.sin(a) * tune.xunFlySpeed, vz: Math.cos(a) * tune.xunFlySpeed, life: reach(s) / tune.xunFlySpeed,
-    dmg: pct(tune.xunFlyCoef, s), wide: lvArea(s), pierce: tune.xunFlyPierce, hit: [], volley: curVolley });
+    dmg: pct(tune.xunFlyCoef, s), wide: lvArea(s), pierce: tune.xunFlyPierce, hit: [], volley: curVolley }); }
   sfx('sword'); return true;
 }
 function castGen(s) {
-  const p = state.player, t = target(p.x, p.z, reach(s));
+  const p = state.player, all = targets(reach(s), manyOf(s)), t = all[0];
   if (!t) return false;
   const l = Math.hypot(t.x - p.x, t.z - p.z) || 1, ux = -(t.z - p.z) / l, uz = (t.x - p.x) / l; // across the way to you
   const g = { x: t.x, z: t.z, ux, uz, len: tune.genLen * (br('gen_long') ? 1 + tune.genLenUp : 1) * lvArea(s), wide: tune.genWide, t: 0, dur: tune.genTime, returned: false };
-  const hits = []; near(g.x, g.z, g.len / 2 + 1, e => { if (ridgeDist(g, e.x, e.z) <= e.r) hits.push(e); });
+  const hits = new Set(), quake = tune.genQuake * lvArea(s);
+  for (const o of all) { // the rock rises under the first; under the others the ground only breaks
+    const at = { ...g, x: o.x, z: o.z }; near(at.x, at.z, g.len / 2 + quake + 1, e => { if (ridgeDist(at, e.x, e.z) <= e.r + quake) hits.add(e); });
+    for (const k of [-0.35, 0, 0.35]) state.fx.push({ type: 'blast', x: o.x + ux * g.len * k, z: o.z + uz * g.len * k, r: quake + 0.4, t: 0, dur: 0.3, c: 'gen' });
+  }
   for (const e of hits) damage(e, pct(tune.genCoef, s), { src: 'gen' });
   const out = k => Math.hypot(g.x + k * g.len / 2 * ux, g.z + k * g.len / 2 * uz) > state.radius;
   while (g.len >= tune.genMinLen && (out(1) || out(-1))) g.len -= 0.25; // at the rim: shorter, or only the hit
@@ -726,9 +772,9 @@ const WINDING = ['wind', 'aim', 'bwind', 'bfan', 'bwave'];
 function castZhen(s) {
   const p = state.player, R = reach(s);
   const calm = state.enemies.filter(e => !(WINDING.includes(e.mode) && e.st > 0));
-  const t = target(p.x, p.z, R, calm) || target(p.x, p.z, R);
-  if (!t) return false;
-  state.fx.push({ type: 'zmark', x: t.x, z: t.z, r: tune.zhenRadius * lvArea(s), t: 0, dur: tune.zhenWarn, volley: curVolley });
+  const all = targets(R, manyOf(s), calm); if (all.length < manyOf(s)) all.push(...targets(R, manyOf(s) - all.length, all));
+  if (!all.length) return false;
+  for (const t of all) state.fx.push({ type: 'zmark', x: t.x, z: t.z, r: tune.zhenRadius * lvArea(s), t: 0, dur: tune.zhenWarn, volley: curVolley });
   return true;
 }
 function zhenFall(x, z, volley) { // the bolt lands where the ring was drawn, then jumps from whoever was nearest it
@@ -752,10 +798,10 @@ function bolt(x, z, r) { // the look of one lightning bolt
   state.fx.push({ type: 'bolt', x, z, r, t: 0, dur: 0.28, pts }); sfx('thunder');
 }
 function castLi(s) {
-  const p = state.player, t = target(p.x, p.z, reach(s));
-  if (!t) return false;
-  const l = Math.hypot(t.x - p.x, t.z - p.z) || 1;
-  state.balls.push({ x: p.x, z: p.z, vx: (t.x - p.x) / l * tune.liSpeed, vz: (t.z - p.z) / l * tune.liSpeed, left: reach(s), r: (br('li_big') ? tune.liRadiusUp : tune.liRadius) * lvArea(s), dmg: pct(tune.liCoef, s), volley: curVolley });
+  const p = state.player, all = targets(reach(s), manyOf(s));
+  if (!all.length) return false;
+  for (const t of all) { const l = Math.hypot(t.x - p.x, t.z - p.z) || 1;
+  state.balls.push({ x: p.x, z: p.z, vx: (t.x - p.x) / l * tune.liSpeed, vz: (t.z - p.z) / l * tune.liSpeed, left: reach(s), r: (br('li_big') ? tune.liRadiusUp : tune.liRadius) * lvArea(s), dmg: pct(tune.liCoef, s), volley: curVolley }); }
   sfx('fire'); return true;
 }
 function castDui(s) {
@@ -771,7 +817,7 @@ function castDui(s) {
   }
   state.fx.push({ type: 'gulp', x, z, r, t: 0, dur: Math.max(0.15, tune.duiYank + 0.05) });
   near(x, z, r, e => hits.push(e));
-  for (const e of hits) damage(e, pct(tune.duiCoef, s), { src: 'dui' });
+  for (const e of hits) damage(e, pct(tune.duiCoef, s), { src: 'dui', from: { x, z } });
   state.pools.push({ x, z, r, t: 0, dur: tune.duiTime + (br('dui_long') ? tune.duiTimeUp : 0), next: tune.dotTick, dmg: pct(tune.duiTickCoef, s) });
   sfx('dui'); return true;
 }
@@ -828,6 +874,7 @@ function updateEffects(dt) {
     sfx('blast');
   }
   state.balls = state.balls.filter(b => !b.done);
+  if (state.rocks.length) updateRocks(dt);
   // The ridge, rings of water, lightning marks, stones on their way back.
   if (state.ridge) { state.ridge.t += dt; if (state.ridge.t >= state.ridge.dur) endRidge(); }
   for (const f of state.fx) {
@@ -883,7 +930,8 @@ function updateEffects(dt) {
   if (state.gems.length > 450) { const extra = state.gems.splice(0, state.gems.length - 450); for (const g of extra) gainXp(g.v); }
   for (const q of state.pills) { // it waits on the ground while you are unhurt, then comes from as far as a gem does
     const d = Math.hypot(p.x - q.x, p.z - q.z);
-    if (p.hp >= p.maxHp || (d >= mag && !q.fly)) { q.fly = 0; continue; }
+    q.t += dt;
+    if (p.hp >= p.maxHp || (d >= mag && !q.fly)) { q.fly = 0; if (q.t >= tune.pillLast) { q.taken = true; state.pillAt = state.totalTime - tune.pillEvery + tune.pillLowEvery; } continue; } // faded: the next comes soon
     q.fly = 1; const s = Math.min(d, tune.magnetSpeed * dt); q.x += (p.x - q.x) / (d || 1) * s; q.z += (p.z - q.z) / (d || 1) * s;
     if (d < tune.pickupRadius) { q.taken = true; state.pillAt = state.totalTime; heal(p.maxHp * tune.pillHeal); toast(p.hp >= p.maxHp ? '回復丹：生命補滿' : '回復丹：回復生命', 'good'); sfx('pill'); events.push({ type: 'pill' }); }
   }
@@ -917,7 +965,7 @@ function updateDots(dt) {
   }
   const field = (b, dmg, src) => {
     b.t += dt; b.next -= dt;
-    if (b.next <= EPS) { b.next += tune.dotTick; near(b.x, b.z, b.r, e => { damage(e, dmg, { src, dot: true }); if (src === 'dui' && !e.dead && state.fused && state.fused.key === 'dui' && state.fused.art === 'mirror') applySlow(e, tune.fuseSlow, 0, tune.fuseSlowTime); }); }
+    if (b.next <= EPS) { b.next += tune.dotTick; near(b.x, b.z, b.r, e => damage(e, dmg, { src, dot: true })); }
     return b.t < b.dur - EPS;
   };
   state.pools = state.pools.filter(b => { const on = field(b, b.dmg * tune.dotTick, 'dui'); if (!on) closeLake(b); return on; });
