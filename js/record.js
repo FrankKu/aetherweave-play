@@ -5,7 +5,7 @@
 // and written out when the player asks. Nothing is ever sent anywhere. evidence/read-record.js reads it.
 // The inputs and the seed are enough to play the run again step by step.
 'use strict';
-const RECORD_BUILD = 'iteration-28';
+const RECORD_BUILD = 'iteration-29';
 const RUNS_KEY = 'aetherweave.runs', RUNS_MAX = 8;
 let LOG = null, logged = 0; // the run being recorded; how far into events it has read
 const r2 = v => Math.round(v * 100) / 100;

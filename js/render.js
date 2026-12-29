@@ -602,6 +602,35 @@ function buildEffects() {
   E.warnFill = new MeshPool(fill, 19);
   E.warnLine = new InstPool(G.flat, warn(0xffffff, 1), 900, 22);
   E.warnRing = new MeshPool(warn(0xffffff, 1), 22);
+  buildGuard();
+}
+
+// 坤's shield, round the traveler: a clear amber shell, bright at its edge, with bands broken like 坤's lines. As many
+// bands are lit as there is shield left. It shows through a crowd, and lies under every enemy warning.
+function buildGuard() {
+  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false,
+    uniforms: { hue: { value: new THREE.Color('#ff9a08') }, lit: { value: 3 }, fade: { value: 1 }, flash: { value: 0 }, turn: { value: 0 } },
+    vertexShader: 'varying vec3 vN, vV, vP; void main() { vP = position; vec4 p = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-p.xyz); gl_Position = projectionMatrix * p; }',
+    fragmentShader: `uniform vec3 hue; uniform float lit, fade, flash, turn; varying vec3 vN, vV, vP;
+      void main() {
+        float edge = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.2), a = 0.13 + 1.05 * edge, band = 0.0;
+        for (int i = 0; i < 3; i++) if (float(i) < lit) {
+          float gap = step(0.16, fract((atan(vP.x, vP.z) + turn * (mod(float(i), 2.0) < 0.5 ? 1.0 : -1.0)) / 6.28318 * 4.0));
+          band = max(band, gap * smoothstep(0.075, 0.045, abs(vP.y + 0.08 - float(i) * 0.34)));
+        }
+        vec3 c = mix(mix(hue, vec3(1.0, 0.72, 0.22), clamp(edge * 0.4 + band * 0.8, 0.0, 1.0)), vec3(1.0, 0.92, 0.7), flash);
+        gl_FragColor = vec4(c, clamp((a + band * 0.85 + flash * 0.5) * fade, 0.0, 1.0));
+        #include <colorspace_fragment>
+      }` });
+  R3.guard = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), mat); R3.guard.renderOrder = 18; R3.guard.frustumCulled = false; R3.guard.visible = false; R3.scene.add(R3.guard);
+}
+function drawGuard(x, z, t, p, share) { // share: how full it is, 0 to 1
+  const m = R3.guard, u = m.material.uniforms, hit = clamp(1 - (t - (p.shieldAt ?? -9)) / 0.3, 0, 1), gone = (t - (p.shieldBroke ?? -9)) / 0.45, burst = share <= 0 && gone < 1;
+  m.visible = share > 0 || burst; if (!m.visible) return;
+  const s = burst ? 1 + 0.7 * gone : 1 + 0.12 * hit;
+  m.position.set(x, 1.2, z); m.scale.set(1.12 * s, 1.5 * s, 1.12 * s);
+  u.lit.value = burst ? 3 : Math.ceil(share * 3); u.fade.value = burst ? 1 - gone : 0.75 + 0.25 * share; u.flash.value = burst ? 0.8 * (1 - gone) : hit * 0.8; u.turn.value = t * 0.9;
+  if (burst) for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + 0.3, d = 1 + 1.7 * gone, k = 1 - gone * 0.6; R3.fx.plate.add(trs(x + Math.sin(a) * d, 1.1 + 2.2 * gone * (1 - gone) + (i % 2) * 0.4, z + Math.cos(a) * d, gone * 6 + i, a, gone * 4, 0.36 * k, 0.42 * k, 0.09), _c.set('#ffc247')); }
 }
 
 function ringGeo(r0, r1, th0 = 0, thl = Math.PI * 2) {

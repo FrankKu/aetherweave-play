@@ -174,7 +174,7 @@ const PAGES = [
       ...BOOST_ORDER.map(k => [() => drawBoostIcon(x + 34, y + 32, 15, k), BOOSTS[k].name, `${BOOSTS[k].word} +${Math.round(tune[BOOSTS[k].per] * 100)}%，整局有效，最多 ${tune.boostMax} 個`, BOOSTS[k].color]),
       [() => { ctx.fillStyle = '#b5622c'; roundRect(x + 12, y + 18, 44, 30, 5); ctx.fill(); ctx.fillStyle = '#ffd860'; ctx.fillRect(x + 30, y + 18, 8, 30); }, '寶箱', '打倒菁英必定留下，走過去才會打開。隨機替已有的卦技升 1、3 或 5 級；過關時沒撿的會自己飛來'],
       [() => { ctx.fillStyle = '#b070ff'; ctx.beginPath(); ctx.arc(x + 34, y + 29, 17, 0, TAU); ctx.fill(); diamond(x + 34, y + 29, 11, '#f0dcff'); }, '搶奪點', `每關約第 ${tune.prizeAt} 秒出現，只留 ${tune.prizeTime} 秒，旁邊會冒出一群敵人。踏上去得到大量經驗；沒搶到就消失，沒有懲罰`, '#e0b0ff'],
-      [() => { ctx.strokeStyle = '#cbbca4'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(x + 34, y + 32, 15, 0, TAU); ctx.stroke(); }, '護盾', '坤的強化「承載」會把多出來的治療變成護盾，受傷時先扣護盾']];
+      [() => { ctx.strokeStyle = '#cbbca4'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(x + 34, y + 32, 15, 0, TAU); ctx.stroke(); }, '護盾', '坤的強化「承載」會把多出來的治療變成護盾，受傷時先扣護盾。角色身上會罩著琥珀色光罩，亮著的光帶越多，剩下的護盾越多']];
     for (const [icon, name, body, c] of L) { const y0 = y; panel(x - 6, y0, w + 6, 60, 0.6); icon(); text(name, x + 80, y0 + 30, 22, c || GOLD, 'left'); para(body, x + 200, y0 + (body.length > 42 ? 18 : 30), w - 214, 18, PAPER, 1.35); y = y0 + 65; }
     text('道具有保底：等太久沒掉，下一隻一定會掉。每局掉落都不同', x, y + 14, 18, '#c8b8e8', 'left'); } },
   { name: '世界', draw(x, y, w) { y = para('你是行旅者，看得見常人看不見的路。雲橋通往哪裡，要到一場戰鬥結束才落定：每局從乾為天開始，翻動哪一條爻，就走進哪一個世界。每個世界有自己的法則', x, y + 14, w - 24, 19, '#d8d0e8', 1.4) - 4;

@@ -711,7 +711,7 @@ function hurt(amt, src) {
   if (p.inv > 0 || p.hurt > 0 || state.phase === 'clear') return false;
   amt = Math.round(amt * tune.enemyDmgScale * (state.stage > 1 ? tune.stage2Dmg : 1));
   let a = amt;
-  if (p.shield > 0) { const s = Math.min(p.shield, a); p.shield -= s; a -= s; }
+  if (p.shield > 0) { const s = Math.min(p.shield, a); p.shield -= s; a -= s; p.shieldAt = state.totalTime; if (p.shield <= 0) p.shieldBroke = state.totalTime; } // the two times are for the view
   state.hurtBy[src] = (state.hurtBy[src] || 0) + amt;
   p.hp -= a; state.rec.dmgTaken += amt; p.hurt = tune.hurtInvuln; p.dashHurt = true; state.hurtFlash = 1; shake(0.22);
   sfx('hurt'); events.push({ type: 'hurt', amt, src, hp: Math.round(p.hp), x: Math.round(p.x), z: Math.round(p.z) });

@@ -536,7 +536,7 @@ function renderMenuView() {
   setFieldShade(uiT * 0.1, tune.gateSpread * Math.PI / 180);
   R3.renderer.render(R3.scene, R3.camera);
 }
-function clearFx() { for (const k in R3.fx) { R3.fx[k].begin(); R3.fx[k].end(); } }
+function clearFx() { R3.guard.visible = false; for (const k in R3.fx) { R3.fx[k].begin(); R3.fx[k].end(); } }
 function renderFigures() {
   if (!R3 || R3.failed) { clear('#1a1430'); text('需要 WebGL 才能顯示 3D 畫面', W / 2, H / 2, 28, '#fff'); return; }
   ctx.clearRect(0, 0, W, H);
@@ -608,10 +608,7 @@ function renderWorld() {
     const o = F.friendly.get(sectorCached(q(R) - 0.2, q(R), q(TAU * Math.min(1, art.t / tune.sealStand)))); o.position.set(art.x, 0.085, art.z);
     o.material.color.set('#ffe08a'); o.material.opacity = 0.9 * fa;
   }
-  if (p.shield > 0) {
-    const cap = shieldCap(), n = Math.max(1, Math.ceil(6 * p.shield / cap));
-    for (let i = 0; i < n; i++) { const ang = t * 0.8 + i / 6 * TAU; F.plate.add(trs(cx + Math.sin(ang) * 0.85, 0.95, cz + Math.cos(ang) * 0.85, 0, ang, 0, 0.32, 0.42, 0.08), col('#c9b89c')); }
-  }
+  drawGuard(cx, cz, t, p, p.shield / shieldCap());
   for (const b of state.balls) {
     F.ball.add(trs(b.x, 1, b.z, 0, 0, 0, 0.32, 0.32, 0.32), col(TRIGRAMS.li.hex));
   }
