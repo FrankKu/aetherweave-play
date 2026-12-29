@@ -292,6 +292,25 @@ function cardText(c) {
   if (c.type === 'fuse') { const F = fusionOf(state.art.key, c.key); return { tag: '融合', what: `${fillText(F.what)}${c.key === 'dui' ? '' : `。${T.skill}傷害 ${tune.fuseDmg} 倍`}`, when: `${T.ch}・${T.skill}命中時；道器照常齊發`, limit: `${fillText(F.limit)}；每局只能融合一次`, name: `本命卦 ${hexName(F.bits)}`, sub: `${ARTIFACTS[state.art.key].name} ＋ ${T.ch}・${T.skill}` }; }
   return { tag: '回復', what: '回復 30 點生命', when: '立即', limit: '不超過上限', name: '養息', sub: '' };
 }
+// What a card would do together with a trigram already held (GDD ch.03 連動標示), or ''. Only what the rules really
+// do: evidence/volley-check.js casts every pair named here.
+function linkHint(c) {
+  const own = state.skills.map(s => s.key).filter(k => k !== c.key), they = `你有${own.map(k => TRIGRAMS[k].ch).join('、')}，${own.length > 1 ? '它們' : '它'}`, sure = `每第 ${tune.qianSureEvery} 次劍氣必定暴擊，會引來落雷`;
+  if (!own.length) return '';
+  if (c.type === 'branch') {
+    if (c.id === 'li_ignite') return own.join() === 'zhen' ? '你有震，落雷也會點火' : `${they}打中也會點火`;
+    if (c.id === 'zhen_crit') return own.includes('qian') ? `你有乾，${sure}` : `${they}暴擊也會引來落雷`;
+    if (c.id === 'qian_crit' && br('zhen_crit')) return '你有震的「雷鳴」，暴擊變多，追加的落雷也變多';
+    if (c.id === 'zhen_dodge' && br('xun_dodge')) return '你有巽的「無形」，多一格閃避，就多一次引雷的機會';
+    if (c.id === 'xun_dodge' && br('zhen_dodge')) return '你有震的「驚動」，多一格閃避，就多一次引雷的機會';
+    if (c.id === 'dui_share') return `${they}打中水澤裡的敵人，會多傳一些傷害給另一隻`;
+  }
+  if (c.type !== 'new') return '';
+  if (br('li_ignite')) return c.key === 'zhen' ? '你有離的「附火」，落雷也會點火' : '你有離的「附火」，這招打中也會點火';
+  if (br('zhen_crit')) return `你有震的「雷鳴」，${c.key === 'qian' ? sure : '這招暴擊也會引來落雷'}`;
+  if (has('dui')) return '你有兌，這招打中水澤裡的敵人，傷害會傳給另一隻';
+  return c.key === 'dui' ? `${they}打中水澤裡的敵人，傷害會傳給另一隻` : '';
+}
 function drawCard(x, y, w, h, c, sel, U) {
   const T = c.key ? TRIGRAMS[c.key] : { color: '#9fe8a0', hex: '#2a6a3a' };
   ctx.fillStyle = 'rgba(28,22,44,0.94)'; roundRect(x, y, w, h, 14); ctx.fill();
@@ -303,9 +322,16 @@ function drawCard(x, y, w, h, c, sel, U) {
   ctx.font = `${20 * U}px ${FONT}`; const tagW = ctx.measureText(t.tag).width + 24 * U; // on its own dark plate: some tiles are light
   ctx.fillStyle = 'rgba(28,22,44,0.8)'; roundRect(x + w - 18 - tagW, y + 8 + 14 * U, tagW, 36 * U, 8); ctx.fill();
   text(t.tag, x + w - 18 - tagW / 2, y + 8 + 32 * U, 20 * U, '#fff8e8');
-  const tx = x + 18, tw = w - 36, fs = 17 * U; let yy = y + 96 * U;
+  const tx = x + 18, tw = w - 36, hint = linkHint(c); let yy = y + 96 * U, fs = 17 * U;
+  const tall = f => [t.what, t.when, t.limit].reduce((a, b) => a + f * 1.35 + wrap(b, tw, f).length * f * 1.38 + 6 * U, 0) + (hint ? wrap(hint, tw - 20, f).length * f * 1.35 + f * 1.4 + 16 * U : 0);
+  while (fs > 12 * U && 84 * U + tall(fs) > h - 66 * U) fs -= 0.5 * U; // a long card is set smaller, never over its name
   const row = (label, body, col) => { text(label, tx, yy, 15 * U, '#c8b8e8', 'left'); yy += fs * 1.35; yy = para(body, tx, yy, tw, fs, col || PAPER, 1.38) + 6 * U; };
   row('會發生什麼', t.what); row('觸發條件', t.when); row('限制', t.limit, '#e8dcc8');
+  if (hint) { // it works together with what you hold: a gold plate under the rest
+    const n = wrap(hint, tw - 20, fs).length, ph = n * fs * 1.35 + fs * 1.4 + 12 * U, py = yy - fs * 0.5;
+    ctx.fillStyle = 'rgba(232,198,106,0.16)'; roundRect(tx - 6, py, tw + 12, ph, 9); ctx.fill(); ctx.strokeStyle = '#ffd860'; ctx.lineWidth = 2; roundRect(tx - 6, py, tw + 12, ph, 9); ctx.stroke();
+    text('連動', tx + 6, py + fs * 0.95, fs * 0.95, '#ffd860', 'left'); para(hint, tx + 6, py + fs * 2.2, tw - 20, fs, '#fff2c0', 1.35);
+  }
   text(t.name, x + w / 2, y + h - 46 * U, 24 * U, T.color);
   if (t.sub) text(t.sub, x + w / 2, y + h - 18 * U, 15 * U, '#d0c8e0');
 }
