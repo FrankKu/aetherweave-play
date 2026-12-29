@@ -297,8 +297,10 @@ function sfx(name) {
 }
 
 // ---- Cards: three from the pool ------------------------------------------------------------
-function genCards() {
-  const pool = [], owned = state.skills.map(s => s.key);
+// skip: the cards just turned down. They come back only when nothing else is left. A fusion card always stays.
+function genCards(skip = []) {
+  let pool = [];
+  const owned = state.skills.map(s => s.key);
   if (owned.length < tune.maxSlots) for (const k of TRIGRAM_ORDER) if (!owned.includes(k)) pool.push({ type: 'new', key: k, w: 1 });
   for (const s of state.skills) {
     if (s.lv >= tune.maxLevel) continue;
@@ -308,12 +310,15 @@ function genCards() {
   // A skill at full level and its artifact: that card is always there until it is taken, once a run.
   const ripe = state.fused ? [] : state.skills.filter(s => s.lv >= tune.fuseLevel && fusionOf(state.art.key, s.key)).slice(0, 2); // two at full level: both, to choose from
   const take = (list) => { let tot = list.reduce((a, c) => a + c.w, 0), r = rng() * tot; for (let i = 0; i < list.length; i++) { r -= list[i].w; if (r <= 0) return list.splice(i, 1)[0]; } return list.pop(); };
-  const out = ripe.map(s => ({ type: 'fuse', key: s.key }));
+  const out = ripe.map(s => ({ type: 'fuse', key: s.key })), was = c => skip.some(o => o.type === c.type && o.key === c.key && o.id === c.id);
+  const old = pool.filter(was); pool = pool.filter(c => !was(c));
   if (owned.length === 1) { // the first level-up offers a second trigram twice: the first link comes soon
     const news = pool.filter(c => c.type === 'new');
     for (let i = 0; i < 2 && news.length; i++) { const c = take(news); out.push(c); pool.splice(pool.indexOf(pool.find(p => p.type === c.type && p.key === c.key)), 1); }
   }
   while (out.length < 3 && pool.length) out.push(take(pool));
+  while (out.length < 3 && old.length) out.push(take(old));
+  out.fresh = pool.length + old.length; // how many others there were: with none, dealing again would change nothing
   while (out.length < 3) out.push({ type: 'heal' });
   return out;
 }
@@ -446,6 +451,10 @@ const scenes = {
     update(dt) {
       LV.t += dt; uiT += dt;
       const nx = navX(); if (nx) LV.sel = (LV.sel + nx + LV.cards.length) % LV.cards.length;
+      if (canReroll(LV) && LV.t > 0.2 && (pressed('KeyR') || pressed('PadY') || (LV.t > 0.35 && touch.taps.some(p => inBox(p, REROLL_BTN))))) {
+        touch.taps.length = 0; recordPick(LV.cards, -1); state.rerolls--; events.push({ type: 'reroll', left: state.rerolls }); sfx('flip');
+        LV = { cards: genCards(LV.cards), sel: 0, t: 0 }; return;
+      }
       let chosen = -1;
       ['Digit1', 'Digit2', 'Digit3'].forEach((k, i) => { if (pressed(k) && i < LV.cards.length) chosen = i; });
       if (LV.t > 0.35) {
@@ -705,6 +714,13 @@ function renderWorld() {
     F.chest.add(trs(d.x, y + 0.2, d.z, 0, a, 0, 0.26, 1.0, 1.06), col('#ffd860'));
     F.bolt.add(segMatrix([d.x, 1, d.z], [d.x, 9, d.z], 0.16), _c.set('#8a6a20'));
     const m = F.friendly.get(ringGeo(1.1, 1.3)); m.position.set(d.x, 0.07, d.z); m.material.color.set('#ffd860'); m.material.opacity = 0.9;
+  }
+  if (state.prize) { // the prize: a violet ring that empties with its time, a great gem over it, a beam seen from afar
+    const d = state.prize, k = clamp(1 - d.t / d.dur, 0, 1), R = tune.prizeR, disc = F.friendly.get(G.disc), rim = F.friendly.get(ringGeo(q(R + 0.6) - 0.1, q(R + 0.6))), arc = F.friendly.get(sectorCached(q(R) , q(R + 0.5), q(TAU * k)));
+    disc.position.set(d.x, 0.06, d.z); disc.scale.set(R, 1, R); disc.material.color.set('#b070ff'); disc.material.opacity = 0.45 + 0.15 * Math.sin(t * 6);
+    rim.position.set(d.x, 0.07, d.z); rim.material.color.set('#f0dcff'); rim.material.opacity = 0.7; arc.position.set(d.x, 0.08, d.z); arc.material.color.set('#e0b0ff'); arc.material.opacity = 0.95;
+    F.gem.add(trs(d.x, 1.5 + Math.sin(t * 3) * 0.15, d.z, 0, t * 2, 0, 0.55, 0.85, 0.55), col('#e0a8ff'));
+    F.bolt.add(segMatrix([d.x, 2.4, d.z], [d.x, 10, d.z], 0.18), _c.set('#7a48b0'));
   }
   for (const d of state.drops) { // each kind its own shape, turning over a ring of light
     const y = 0.75 + Math.sin(t * 3 + d.x) * 0.12, c = col(BOOSTS[d.kind].color);

@@ -193,6 +193,10 @@ function drawHud() {
   }
   const far = state.chests.map(c => ({ x: c.x, z: c.z, word: '寶箱', c: '#ffd860' }));
   if (p.hp < p.maxHp * 0.7) for (const q of state.pills) if (!q.fly) far.push({ x: q.x, z: q.z, word: '回復丹', c: '#ff9a8a' }); // hurt: where the pill lies
+  if (state.prize) { // the prize: its seconds over it, or an arrow to it
+    const q = state.prize, left = Math.ceil(q.dur - q.t), at = project(q.x, 3, q.z); far.push({ x: q.x, z: q.z, word: `搶奪點 ${left} 秒`, c: '#e0b0ff' });
+    if (at && at.x > 60 && at.x < W - 60 && at.y > 0 && at.y < H - 60) text(`搶奪點 ${left}`, at.x, Math.max(at.y, 92 * U), 24 * U, left <= 3 && state.t * 4 % 2 < 1 ? '#ffffff' : '#e0b0ff');
+  }
   for (const c of far) { // an arrow at the edge toward what is out of sight
     const p2 = project(c.x, 0.5, c.z); if (p2 && p2.x > 60 && p2.x < W - 60 && p2.y > 60 && p2.y < H - 60) continue;
     const a = Math.atan2(c.z - p.z, c.x - p.x), x = W / 2 + Math.cos(a) * 330, y = H / 2 + Math.sin(a) * 210;
@@ -310,12 +314,18 @@ function cardBoxes(n) {
   const x0 = W / 2 - (n * w + (n - 1) * gap) / 2, y = 110;
   return Array.from({ length: n }, (_, i) => ({ x: x0 + i * (w + gap), y, w, h }));
 }
+const REROLL_BTN = { x: 1280 - 262, y: 20, w: 238, h: 72 };
+const canReroll = L => !state.tut && state.rerolls > 0 && L.cards.fresh > 0; // the lesson deals its own
 function drawLevelUp(L) {
   ctx.fillStyle = 'rgba(10,8,20,0.55)'; ctx.fillRect(0, 0, W, H);
   text(`升級到 Lv ${state.level - state.pending + 1}，選一項`, W / 2, 62, 30 * UIS, GOLD);
   const boxes = cardBoxes(L.cards.length);
   L.cards.forEach((c, i) => drawCard(boxes[i].x, boxes[i].y, boxes[i].w, boxes[i].h, c, i === L.sel, UIS));
   text(touchMode ? '點一張卡選取' : '← → 選擇，Enter／空白鍵確定，或按 1 2 3', W / 2, H - 22, 17 * UIS, '#d8d0e8');
+  if (state.tut) return;
+  const b = REROLL_BTN, on = canReroll(L); // all three at once; it says how many are left, and goes dull when it can do nothing
+  ctx.fillStyle = 'rgba(28,22,44,0.96)'; roundRect(b.x, b.y, b.w, b.h, 12); ctx.fill(); ctx.strokeStyle = on ? GOLD : '#6a6288'; ctx.lineWidth = on ? 3 : 2; roundRect(b.x, b.y, b.w, b.h, 12); ctx.stroke();
+  text(touchMode ? '重抽三張' : '重抽三張（R）', b.x + b.w / 2, b.y + 25, 23, on ? PAPER : '#8f88a8'); text(state.rerolls > 0 && !on ? '沒有別的卡可換' : `這局還剩 ${state.rerolls} 次`, b.x + b.w / 2, b.y + 53, 17, on ? '#ffe08a' : '#8f88a8');
 }
 
 // ---- The chest ----------------------------------------------------------------------------

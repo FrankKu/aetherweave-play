@@ -136,7 +136,7 @@ const PAGES = [
     ['攻擊', '全部自動。卦技各有冷卻，敵人進入射程就會施放，移動中也照樣打'],
     ['閃避', `${touchMode ? '右下的大按鈕' : '空白鍵；手把 A 鍵'}。衝刺 ${tune.dodgeDist} 公尺，前 ${tune.dodgeInvuln} 秒不會受傷，每 ${tune.dodgeRecharge} 秒恢復一格`],
     ['成功閃避', '站在紅色預警裡時衝到外面，或在攻擊碰到你的瞬間閃過。穿過敵人身體、沒有攻擊時的空閃都不算'],
-    ['升級', touchMode ? '時間會暫停，點一張卡選取' : '時間會暫停。滑鼠點選，或用 ←→ 加 Enter，或按 1 2 3'],
+    ['升級', touchMode ? `時間會暫停，點一張卡選取。不滿意可點右上的「重抽」，一次換掉三張，每局 ${tune.rerolls} 次，融合卡會留著` : `時間會暫停。滑鼠點選，或用 ←→ 加 Enter，或按 1 2 3。不滿意按 R 重抽，一次換掉三張，每局 ${tune.rerolls} 次，融合卡會留著`],
     ['暫停', touchMode ? '右上的暫停鈕，可看六爻說明、手冊、全螢幕、震動開關與紀錄匯出' : 'P 或 Esc，可看六爻說明、手冊、全螢幕（F）、震動開關（V）與紀錄匯出（E、C）；M 靜音'],
     ['一局流程', `選行旅者（男女只有外觀不同）、道器、起手卦技，接著打兩關。每關撐過 ${tune.stageTime} 秒後守衛登場，打倒他就過關。生命歸零這局就結束`],
     ['升級重點', `卦技最多帶 ${tune.maxSlots} 種，每種 ${tune.maxLevel} 級。2、4、6、8 級加傷害與範圍，3、5、7 級各選一項強化。全部卦技的攻速也會隨角色等級變快`],
@@ -164,17 +164,18 @@ const PAGES = [
     [...YAO_RECORD].map((r, i) => [r, i]).reverse().forEach(([r, i]) => { panel(x - 6, y, w + 6, 58, 0.6); ctx.fillStyle = '#ffde78'; ctx.fillRect(x + 8, y + 23, 54, 12); text(YAO_NAMES[i], x + 78, y + 29, 21, GOLD, 'left'); text(r.label, x + 146, y + 29, 21, '#fff2c0', 'left'); text(fillText(r.how), x + 280, y + 29, 19, PAPER, 'left'); y += 64; });
     text('做到的當下會喊出招名。任一條爻全亮，立刻免費齊發一次，每關每條一次。只看你怎麼打，不看你帶什麼', x, y + 18, 18, '#c8b8e8', 'left'); } },
   { name: '敵人', draw(x, y, w) { const E = [
-    ['chaser', '數量最多，直直走向你。碰到就會受傷，引成一團再清掉', null], ['charger', '停下來畫出紅色長條，接著沿著它衝刺。往旁邊閃出長條', 'lane'], ['archer', '保持距離，畫出細紅線後放箭。艮的岩脊能擋箭', 'line'],
+    ['chaser', '數量最多，直直走向你。碰到就會受傷，引成一團再清掉', null], ['charger', '停下來畫出紅色長條，接著沿著它衝刺。往旁邊閃出長條', 'lane'], ['archer', '保持距離，畫出細紅線後放箭。艮的岩脊能擋箭', 'line'], ['rank', `下卦是乾的世界才有：${tune.rankN} 名日鴉排成一列，同時畫線、同時放箭。站到線與線之間，或隊伍側面`, 'ranks'],
     ['elite', '每關約 100 秒出現一隻，連續衝刺兩次，拉不動也推不動。打倒必有寶箱與道具', 'lane'], ['boss', `撐過 ${tune.stageTime} 秒後登場，有三招：直線衝鋒、扇形箭雨、三圈地面震波。震波一出現就往外走，或在紅圈碰到你的瞬間閃過；閃過或被打中一圈，其餘就會消失`, 'fan']];
-    for (const [k, body, mark] of E) { panel(x - 6, y, w + 6, 92, 0.6); warnIcon(x + 50, y + 46, mark, k); text(KIND_NAMES[k][0], x + 108, y + 32, 24, GOLD, 'left'); text(KIND_NAMES[k][1], x + 108, y + 64, 17, '#c8c0d8', 'left'); para(body, x + 226, y + 34, w - 240, 19, PAPER, 1.4); y += 99; }
-    para(`怪潮會越來越密：第一關 ${tune.phase2At} 秒後出現衝鋒怪，第二關幾乎一開場就有，怪也來得快 ${tune.stage2Rate} 倍。${tune.phase3At} 秒後兩側夾擊。敵人的生命會隨時間增加，第二關的衝鋒怪、射手與守衛特別耐打`, x, y + 16, w, 19, '#c8b8e8', 1.4); } },
+    for (const [k, body, mark] of E) { const N = k === 'rank' ? ['列隊齊射', '乾的特色敵人'] : KIND_NAMES[k]; panel(x - 6, y, w + 6, 78, 0.6); warnIcon(x + 50, y + 39, mark, k); text(N[0], x + 108, y + 26, 23, GOLD, 'left'); text(N[1], x + 108, y + 55, 16, '#c8c0d8', 'left'); para(body, x + 226, y + (body.length > 80 ? 16 : 26), w - 236, 18, PAPER, 1.32); y += 84; }
+    para(`怪潮會越來越密：第一關 ${tune.phase2At} 秒後出現衝鋒怪，第二關幾乎一開場就有，怪也來得快 ${tune.stage2Rate} 倍。${tune.phase3At} 秒後兩側夾擊。敵人的生命會隨時間增加，第二關的衝鋒怪、射手與守衛特別耐打`, x, y + 12, w, 18, '#c8b8e8', 1.35); } },
   { name: '寶物', draw(x, y, w) { const gem = (c, f) => { ctx.fillStyle = c; f(); };
     const L = [[() => diamond(x + 34, y + 32, 16, '#fff0a8', '#e8c66a'), '經驗珠', `走近 ${tune.magnetRadius} 公尺內會自動飛來，累積滿就升級`],
       [() => { ctx.fillStyle = '#ff6a5a'; roundRect(x + 14, y + 23, 40, 18, 9); ctx.fill(); }, '回復丹', `一次補滿生命，受傷時會自動飛來。地上最多一顆，放 ${tune.pillLast} 秒就消失；生命低時掉得更快`],
       ...BOOST_ORDER.map(k => [() => drawBoostIcon(x + 34, y + 32, 15, k), BOOSTS[k].name, `${BOOSTS[k].word} +${Math.round(tune[BOOSTS[k].per] * 100)}%，整局有效，最多 ${tune.boostMax} 個`, BOOSTS[k].color]),
       [() => { ctx.fillStyle = '#b5622c'; roundRect(x + 12, y + 18, 44, 30, 5); ctx.fill(); ctx.fillStyle = '#ffd860'; ctx.fillRect(x + 30, y + 18, 8, 30); }, '寶箱', '打倒菁英必定留下，走過去才會打開。隨機替已有的卦技升 1、3 或 5 級；過關時沒撿的會自己飛來'],
+      [() => { ctx.fillStyle = '#b070ff'; ctx.beginPath(); ctx.arc(x + 34, y + 29, 17, 0, TAU); ctx.fill(); diamond(x + 34, y + 29, 11, '#f0dcff'); }, '搶奪點', `每關約第 ${tune.prizeAt} 秒出現，只留 ${tune.prizeTime} 秒，旁邊會冒出一群敵人。踏上去得到大量經驗；沒搶到就消失，沒有懲罰`, '#e0b0ff'],
       [() => { ctx.strokeStyle = '#cbbca4'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(x + 34, y + 32, 15, 0, TAU); ctx.stroke(); }, '護盾', '坤的強化「承載」會把多出來的治療變成護盾，受傷時先扣護盾']];
-    for (const [icon, name, body, c] of L) { const y0 = y; panel(x - 6, y0, w + 6, 66, 0.6); icon(); text(name, x + 80, y0 + 33, 22, c || GOLD, 'left'); para(body, x + 200, y0 + (body.length > 40 ? 20 : 33), w - 214, 18, PAPER, 1.4); y = y0 + 73; }
+    for (const [icon, name, body, c] of L) { const y0 = y; panel(x - 6, y0, w + 6, 60, 0.6); icon(); text(name, x + 80, y0 + 30, 22, c || GOLD, 'left'); para(body, x + 200, y0 + (body.length > 42 ? 18 : 30), w - 214, 18, PAPER, 1.35); y = y0 + 65; }
     text('道具有保底：等太久沒掉，下一隻一定會掉。每局掉落都不同', x, y + 14, 18, '#c8b8e8', 'left'); } },
   { name: '世界', draw(x, y, w) { y = para('你是行旅者，看得見常人看不見的路。雲橋通往哪裡，要到一場戰鬥結束才落定：每局從乾為天開始，翻動哪一條爻，就走進哪一個世界。每個世界有自己的法則', x, y + 14, w - 24, 19, '#d8d0e8', 1.4) - 4;
     for (const b of Object.keys(WORLDS).sort((p, q) => p.indexOf('0') - q.indexOf('0'))) { const B = [...b].map(Number), D = WORLDS[b], f = B.indexOf(0), [n, ...r] = D.lawText.split('：'); panel(x - 6, y, w + 6, 66, 0.6); drawHexagram(x + 30, y + 33, 42, B, PAPER, -1, 0, f); text(hexName(B), x + 68, y + 23, 20, GOLD, 'left'); text(f < 0 ? '起點' : `翻${YAO_NAMES[f]}`, x + 68, y + 49, 16, '#c8c0d8', 'left'); text(`${D.name}・${n}`, x + 190, y + 23, 19, '#bfe8ff', 'left'); text(r.join('：') + (D.opening ? `　開場：${D.opening}` : ''), x + 190, y + 49, 16.5, PAPER, 'left'); y += 71; } } },
@@ -182,6 +183,8 @@ const PAGES = [
 function warnIcon(cx, cy, kind, who) { // the warning each enemy draws; a dot of the enemy's colour is where it stands
   ctx.fillStyle = 'rgba(216,17,43,0.28)'; ctx.strokeStyle = '#ff5a4a'; ctx.lineWidth = 3;
   if (kind === 'lane') { ctx.fillRect(cx - 14, cy - 13, 54, 26); ctx.strokeRect(cx - 14, cy - 13, 54, 26); } else if (kind === 'line') { ctx.fillRect(cx - 14, cy - 5, 54, 10); ctx.strokeRect(cx - 14, cy - 5, 54, 10); }
+  else if (kind === 'ranks') for (const d of [-22, 0, 22]) { ctx.fillRect(cx - 14, cy + d - 4, 54, 8); ctx.strokeRect(cx - 14, cy + d - 4, 54, 8); ctx.save(); ctx.fillStyle = '#c23a34'; ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx - 20, cy + d, 8, 0, TAU); ctx.fill(); ctx.stroke(); ctx.restore(); }
   else if (kind === 'fan') { ctx.beginPath(); ctx.moveTo(cx - 18, cy); ctx.arc(cx - 18, cy, 58, -0.6, 0.6); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+  if (who === 'rank') return;
   ctx.fillStyle = { chaser: '#e9e4da', charger: '#c08a3e', archer: '#c23a34', elite: '#e0a83a', boss: '#f0cf70' }[who]; ctx.beginPath(); ctx.arc(cx - 20, cy, who === 'elite' || who === 'boss' ? 17 : 12, 0, TAU); ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 2; ctx.stroke();
 }

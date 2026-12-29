@@ -83,6 +83,18 @@
     chaserEvery3: R(0.6, 0.2, 5, 0.05),     // 90-150 s
     chargerEvery: R(4.2, 0.5, 10, 0.1),     // s between chargers at 30 s, falls to 55% by 150 s
     archerEvery: R(6, 1, 15, 0.5),
+    // 乾's own enemy, a rank of archers, where the lower trigram is 乾. It comes at archerEvery's rate, so one in
+    // five of the enemies that warn (chargers, archers, ranks) is in one; of all enemies it would bury the field in lanes.
+    rankAt: R(40, 5, 200, 5), rankAt2: R(15, 0, 200, 5), // s: the first, and in the second world
+    rankEvery: R(42, 5, 200, 1), rankMax: R(2, 0, 5, 1), // s between two, before spawnSpeed and heavyShare; on the field at once
+    rankN: R(5, 3, 9, 1), rankGap: R(2.6, 1.6, 5, 0.1), // archers, m between two: a lane is 1.1 wide, so 1.5 m lies clear between lanes
+    rankAim: R(1.1, 0.3, 3, 0.05), rankRest: R(3.5, 0.5, 10, 0.1), // s they aim, s before they aim again
+    rankKeep: R(9.5, 4, 14, 0.5), rankTurn: R(1.2, 0.1, 4, 0.1), // m they stop from you; rad/s the rank wheels round
+    // ---- The prize (GDD ch.08 限時搶奪點): once a stage, a while only; step on it for experience
+    prizeAt: R(60, 5, 999, 5), prizeTime: R(12, 3, 60, 1), // s into the stage, s it stays
+    prizeXp: R(2, 0, 10, 0.1), prizeLeast: R(30, 0, 500, 5), // times what the fallen left in the last prizeTime s; and never less than this
+    prizeDist: R(12, 5, 20, 0.5), prizeR: R(1.6, 0.5, 4, 0.1), // m from you, m round it that counts
+    prizeFoes: R(12, 0, 40, 1),             // chasers that come up round it
     bossMinionEvery: R(3, 0.5, 10, 0.5),
     gateSpread: R(55, 20, 120, 5),          // degrees either side of the sundial shadow that spawn
 
@@ -122,6 +134,7 @@
     bigNear: R(5, 0, 16, 0.5),              // m: an elite or the guardian counts as this much nearer when a skill picks its target
     maxLevel: R(8, 2, 10, 1),               // levels 3, 5 and 7 each take one branch instead
     maxSlots: R(4, 1, 8, 1),
+    rerolls: R(2, 0, 10, 1),                // times a run the three cards can be dealt again; a stage gives none back
 
     // ---- Artifacts and the volley (GDD ch.05): do the artifact's action and every skill casts once
     volley: { value: 'on', options: ['on', 'off'] }, // off: no volley at all, to compare; ?volley=off in the address overrides it

@@ -27,6 +27,7 @@ function newRun(firstKey, artKey) {
   state.fused = null; state.shatters = 0; state.rocksMade = 0; state.rockAt = -9; // the run's own hexagram, once made
   state.shake = 0; state.stop = 0; state.stopAt = -9; state.chestReady = 0; state.chestsOpened = 0;
   state.boosts = { speed: 0, magnet: 0, haste: 0 }; state.castWait = 0;
+  state.rerolls = tune.rerolls; state.prizes = []; state.rankSeen = false; // prizes: how each went, for the record
   state.art = { key: artKey, t: 0, wait: 0, held: false, x: 0, z: 0 }; state.volleyN = 0; state.volleySeen = false;
   state.player = { x: 0, z: 5, px: 0, pz: 5, face: Math.PI, hp: tune.playerHp, maxHp: tune.playerHp, shield: 0,
     inv: 0, hurt: 0, dash: 0, dx: 0, dz: 0, charges: tune.dodgeCharges, rech: 0, moveT: 0, stopT: 0, fast: false,
@@ -40,7 +41,8 @@ function startStage(n) {
   state.stageT = 0; state.phase = 'horde'; state.clearT = 0;
   state.enemies = []; state.shots = []; state.balls = []; state.bolts = []; state.gems = []; state.pills = []; state.drops = []; state.chests = []; state.rocks = []; state.falls = [];
   state.fx = []; state.pools = []; state.gusts = []; state.ridge = null; state.queue = []; state.deaths = []; state.nums = []; state.pops = []; state.hazards = []; state.toasts = []; state.banner = 0;
-  state.spawn = { chaser: 0.5, charger: 0, archer: 0, elite: false, boss: false, minion: 0, minionA: 0 };
+  state.ranks = []; state.prize = null; state.xpLeft = [];
+  state.spawn = { chaser: 0.5, charger: 0, archer: 0, rank: 0, prize: false, elite: false, boss: false, minion: 0, minionA: 0 };
   state.shadowA0 = rng() * TAU; state.bossId = -1;
   state.rec = { kills: 0, dmgTaken: 0, time: 0, killAll: 0, openKills: 0, gateKills: 0, massKills: 0, roundKills: 0, counterKills: 0,
     dodges: 0, volleys: 0, volleyHits: 0, clears: 0, bossFight: 0, bossClose: 0 };
@@ -182,11 +184,70 @@ function spawnEnemy(kind, a, rOff = 0) {
   const e = { id: nextId++, kind, x, z, r: base.r, hp, maxHp: hp, spd, dmg: base.dmg, xp: base.xp,
     yaw: a + Math.PI, mode: 'move', st: kind === 'archer' ? 1 + rng() * 2 : 0.5 + rng(), touch: 0, flash: 0,
     burn: 0, burnDps: 0, burnNext: 0, slow: 0, slowF: 0, slowA: 0, xunCd: 0, pack: 1, held: false, frozen: 0, frozeAt: -99, pushT: 0, pushX: 0, pushZ: 0, pushAt: -9, pool: null, yank: 0,
-    crowd: false, dirX: 0, dirZ: 0, left: 0, credit: false, hitP: false, hz: null, combo: 0,
+    rank: null, slot: 0, crowd: false, dirX: 0, dirZ: 0, left: 0, credit: false, hitP: false, hz: null, combo: 0,
     atk: 0, waves: 0, waveT: 0, phase: rng() * TAU, dead: false };
   e.counts = state.phase === 'horde'; // not the guardian nor what he calls: those never end
   state.enemies.push(e);
   return e;
+}
+
+// ---- 乾's own enemy: archers in a rank. They walk abreast, stop, draw one line each, all the same way, and
+// loose together. Between two lines, or past either end, nothing lands. With under three left it is a rank no more.
+function spawnRank(a) {
+  const n = tune.rankN, R = state.radius - 1.2, k = { x: Math.sin(a) * R, z: Math.cos(a) * R, dx: -Math.sin(a), dz: -Math.cos(a), mode: 'march', st: 0.5, who: [] };
+  for (let i = 0; i < n; i++) {
+    const e = spawnEnemy('archer', a); e.rank = k; e.slot = i - (n - 1) / 2; k.who.push(e);
+    [e.x, e.z] = rankSlot(k, e);
+  }
+  state.ranks.push(k); events.push({ type: 'rank', n });
+}
+const rankSlot = (k, e) => [k.x - k.dz * e.slot * tune.rankGap, k.z + k.dx * e.slot * tune.rankGap];
+function updateRanks(dt) {
+  const p = state.player;
+  for (const k of state.ranks) {
+    k.who = k.who.filter(e => !e.dead);
+    if (k.who.length < 3) { for (const e of k.who) { e.rank = null; if (e.mode === 'move') e.st = 0.5 + rng(); } k.gone = true; continue; }
+    k.st -= dt;
+    if (k.mode === 'aim') { if (k.st <= 0) { k.mode = 'march'; k.st = tune.rankRest; } continue; }
+    const dx = p.x - k.x, dz = p.z - k.z, d = Math.hypot(dx, dz) || 0.001, to = Math.atan2(dx, dz), now = Math.atan2(k.dx, k.dz), off = angDiff(to, now);
+    const dir = now + clamp(off, -tune.rankTurn * dt, tune.rankTurn * dt); k.dx = Math.sin(dir); k.dz = Math.cos(dir);
+    let out = 0; for (const e of k.who) { const [sx, sz] = rankSlot(k, e); out += Math.hypot(sx - e.x, sz - e.z) / k.who.length; } // how far out of line they are
+    if (out < 2) { const v = (d > tune.rankKeep ? 1 : d < tune.rankKeep - 3 ? -1 : 0) * tune.archerSpeed * dt; k.x += dx / d * v; k.z += dz / d * v; clampToField(k, 1); } // they wait for those left behind
+    if (k.st > 0 || d > tune.rankKeep + 2.5 || Math.abs(off) > 0.25 || (out > 0.9 && k.st > -3) || state.ranks.some(o => o !== k && o.mode === 'aim')) continue;
+    k.mode = 'aim'; k.st = tune.rankAim; k.dx = dx / d; k.dz = dz / d;
+    for (const e of k.who) if (e.frozen <= 0) { e.mode = 'aim'; e.st = tune.rankAim; e.dirX = k.dx; e.dirZ = k.dz; e.hz = hazardLane(e, tune.rankAim, 'bolt', 14, 1.1); }
+    if (!state.rankSeen) { state.rankSeen = true; toast('列隊齊射：站到線與線之間，或隊伍側面', 'warn', 3); }
+    sfx('warn');
+  }
+  state.ranks = state.ranks.filter(k => !k.gone);
+}
+
+// ---- The prize: once a stage, for a while, worth twice what falls in that time. No line reads it, nor the crowd that comes with it.
+function openPrize() {
+  const p = state.player, now = state.totalTime; let x = 0, z = 0, ok = false;
+  for (let i = 0; i < 30 && !ok; i++) { // on firm ground, clear of the rim: walking there is always possible
+    const a = rng() * TAU, r = tune.prizeDist * (0.85 + rng() * 0.3); x = p.x + Math.sin(a) * r; z = p.z + Math.cos(a) * r;
+    ok = Math.hypot(x, z) < state.radius - 4 && !inGap(x, z);
+  }
+  if (!ok) { const a = Math.atan2(p.x, p.z) + Math.PI; x = Math.sin(a) * 5; z = Math.cos(a) * 5; }
+  const left = state.xpLeft.reduce((s, g) => now - g.t <= tune.prizeTime ? s + g.v : s, 0);
+  state.prize = { x, z, t: 0, dur: tune.prizeTime, xp: Math.round(Math.max(tune.prizeLeast, left * tune.prizeXp)), log: { stage: state.stage, end: 'up', near: 99 } };
+  state.prizes.push(state.prize.log);
+  for (let i = 0; i < tune.prizeFoes; i++) {
+    const a = (i + rng() * 0.5) / tune.prizeFoes * TAU, r = 2.6 + rng() * 2.2, e = spawnEnemy('chaser', a);
+    e.x = x + Math.sin(a) * r; e.z = z + Math.cos(a) * r; e.counts = false; clampToField(e, 0.3);
+    state.pops.push({ x: e.x, z: e.z, r: e.r, kind: 'chaser', a: e.phase, t: 0, dur: 0.4 });
+  }
+  toast(`搶奪點出現：${tune.prizeTime} 秒內踏上去，拿大量經驗`, 'link', 3.2); sfx('reveal'); events.push({ type: 'prize', xp: state.prize.xp });
+}
+function updatePrize(dt) {
+  const q = state.prize, p = state.player; if (!q) return;
+  const d = Math.hypot(p.x - q.x, p.z - q.z); q.t += dt; q.log.near = Math.min(q.log.near, Math.round(d * 10) / 10);
+  if (d < tune.prizeR) {
+    q.log.end = 'got'; for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; state.gems.push({ x: q.x + Math.sin(a) * 1.8, z: q.z + Math.cos(a) * 1.8, v: q.xp / 16, fly: 1 }); }
+    toast(`搶到了：經驗 +${q.xp}`, 'good', 2.6); sfx('boost'); events.push({ type: 'prizeGot', xp: q.xp });
+  } else if (q.t >= q.dur || state.phase === 'clear') { q.log.end = 'gone'; toast('搶奪點消失了', 'info', 1.6); events.push({ type: 'prizeGone', near: q.log.near }); } else return;
+  state.prize = null;
 }
 
 function rescaleHp(k) { for (const e of state.enemies) { e.hp *= k; e.maxHp *= k; } } // the panel moved enemyHpScale: those on the field too
@@ -221,6 +282,11 @@ function spawner(dt) {
       S.archer -= dt * rate * heavy;
       if (S.archer <= 0 && alive < tune.enemyCap) { S.archer += tune.archerEvery; spawnEnemy('archer', pick()); }
     }
+    if (t >= (later ? tune.rankAt2 : tune.rankAt) && state.hex[0] && state.hex[1] && state.hex[2]) { // the lower trigram is 乾
+      S.rank -= dt * rate * heavy;
+      if (S.rank <= 0 && alive < tune.enemyCap && state.ranks.length < tune.rankMax) { S.rank += tune.rankEvery; spawnRank(pick()); }
+    }
+    if (!S.prize && t >= tune.prizeAt) { S.prize = true; openPrize(); }
     if (!S.elite && t >= tune.eliteAt) { S.elite = true; spawnEnemy('elite', pick()); toast('菁英 犀王 從日影中走出', 'warn'); }
     if (t >= tune.stageTime) {
       state.phase = 'boss';
@@ -260,7 +326,9 @@ function updateEnemy(e, dt) {
   const k = e.kind;
   if (k === 'chaser') { mx = dx / d; mz = dz / d; }
   else if (k === 'archer') {
-    if (e.mode === 'move') {
+    if (e.rank && e.mode === 'move') { // to its place in the rank, quicker the further off
+      const [sx, sz] = rankSlot(e.rank, e), l = Math.hypot(sx - e.x, sz - e.z), v = l < 0.05 ? 0 : Math.min(1.5, l / 0.4) / l; mx = (sx - e.x) * v; mz = (sz - e.z) * v;
+    } else if (e.mode === 'move') {
       const keep = tune.archerKeep;
       const side = (e.id % 2 ? 1 : -1) * 0.6;
       if (d > keep + 1) { mx = dx / d; mz = dz / d; } else if (d < keep - 1.5) { mx = -dx / d; mz = -dz / d; } else { mx = -dz / d * side; mz = dx / d * side; }
@@ -271,7 +339,7 @@ function updateEnemy(e, dt) {
     } else if (e.mode === 'aim') {
       if (e.hz) { e.hz.x = e.x; e.hz.z = e.z; }
       if (e.st <= 0) {
-        state.bolts.push({ x: e.x + e.dirX * 0.6, z: e.z + e.dirZ * 0.6, vx: e.dirX * tune.boltSpeed, vz: e.dirZ * tune.boltSpeed, life: 14 / tune.boltSpeed, dmg: e.dmg, dodged: false, owner: e });
+        state.bolts.push({ x: e.x + e.dirX * 0.6, z: e.z + e.dirZ * 0.6, vx: e.dirX * tune.boltSpeed, vz: e.dirZ * tune.boltSpeed, life: 14 / tune.boltSpeed, dmg: e.dmg, dodged: false, owner: e, src: e.rank ? 'rank' : 'archer' });
         removeHz(e); e.mode = 'move'; e.st = tune.archerEvery2 * (0.85 + rng() * 0.3); sfx('shoot');
       }
     }
@@ -324,7 +392,7 @@ function updateEnemy(e, dt) {
   if (yanked) mx = mz = 0;
   if (e.pushT > 0) { e.pushT -= dt; e.x += e.pushX * dt; e.z += e.pushZ * dt; mx = mz = 0; }
   if (mx || mz) [mx, mz] = steerRound(e, mx, mz);
-  if (e.mode !== 'charge') { e.x += mx * spd * dt; e.z += mz * spd * dt; if (mx || mz) e.yaw = Math.atan2(mx, mz); }
+  if (e.mode !== 'charge') { e.x += mx * spd * dt; e.z += mz * spd * dt; if (e.rank) e.yaw = Math.atan2(e.rank.dx, e.rank.dz); else if (mx || mz) e.yaw = Math.atan2(mx, mz); }
   if (e.mode !== 'charge') pushOffRidge(e);
   clampToField(e, 0.3);
   if (e.hz && (e.mode === 'wind' || e.mode === 'aim')) { e.hz.x = e.x; e.hz.z = e.z; } // drawn into a pool, its warning comes along
@@ -612,6 +680,7 @@ function kill(e, o) {
   state.score += e.xp;
   let v = e.xp * (state.law === 'plenty' ? tune.plentyXp : 1);
   if (state.stage === 1 && state.stageT < 30) v = Math.max(v, tune.firstXp);
+  state.xpLeft.push({ t: state.totalTime, v }); while (state.totalTime - state.xpLeft[0].t > tune.prizeTime) state.xpLeft.shift(); // what the prize is measured by
   if (e.kind === 'boss' || e.kind === 'elite') {
     for (let i = 0; i < 10; i++) state.gems.push({ x: e.x + (rng() - 0.5) * 3, z: e.z + (rng() - 0.5) * 3, v: v / 10, fly: 0 });
   } else state.gems.push({ x: e.x, z: e.z, v, fly: 0 });
@@ -946,7 +1015,7 @@ function updateEffects(dt) {
     if (state.ridge && ridgeDist(state.ridge, b.x, b.z) < 0.15) { b.life = 0; ridgeStops(b.owner); continue; }
     if (dist2(b.x, b.z, p.x, p.z) < 0.55 * 0.55) {
       if (p.inv > 0 && p.dash > -tune.dodgeInvuln) { if (!b.dodged) { b.dodged = true; dodgeSuccess(); } }
-      else if (hurt(b.dmg, 'archer')) b.life = 0;
+      else if (hurt(b.dmg, b.src || 'archer')) b.life = 0;
     }
   }
   state.bolts = state.bolts.filter(b => b.life > 0);
@@ -997,6 +1066,7 @@ function updateEffects(dt) {
     if (d < 1.4) { q.taken = true; state.chestReady++; }
   }
   state.chests = state.chests.filter(q => !q.taken);
+  updatePrize(dt);
 }
 // Damage over time: fire, 兌's pools, 巽's whirlwinds. It ticks once every dotTick; a tick that falls
 // on the last moment still counts. EPS takes up the rounding of adding steps.
@@ -1092,6 +1162,7 @@ function simStep(dt, mx, mz, dodge) {
   buildGrid();
   updateLaw(dt);
   spawner(dt);
+  updateRanks(dt);
   for (const e of state.enemies) if (!e.dead) updateEnemy(e, dt);
   // Separation: enemies push apart, the boss pushes all.
   buildGrid();
