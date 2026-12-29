@@ -176,7 +176,7 @@ function spawnEnemy(kind, a, rOff = 0) {
     elite: { r: 1.25, hp: tune.eliteHp, spd: tune.chargerSpeed * 0.9, dmg: tune.eliteDmg, xp: 25 },
     boss: { r: 1.4, hp: tune.bossHp, spd: tune.bossSpeed, dmg: tune.bossContact, xp: 60 },
   }[kind];
-  const hp = base.hp * tune.enemyHpScale * (kind === 'boss' ? (state.stage > 1 ? 1.5 : 1) : hpScale());
+  const hp = base.hp * tune.enemyHpScale * (kind === 'boss' ? (state.stage > 1 ? tune.bossHp2 : 1) : hpScale() * (state.stage > 1 && (kind === 'charger' || kind === 'archer') ? tune.heavyHp2 : 1));
   let spd = base.spd * (0.92 + rng() * 0.16);
   if (state.law === 'wind' && kind === 'chaser') spd *= 1.15;
   const e = { id: nextId++, kind, x, z, r: base.r, hp, maxHp: hp, spd, dmg: base.dmg, xp: base.xp,
@@ -208,16 +208,17 @@ function spawner(dt) {
       const a = pick();
       for (let i = 0; i < n; i++) spawnEnemy('chaser', a + (rng() - 0.5) * 0.12);
     }
-    const chargeFrom = state.law === 'marsh' ? 15 : tune.phase2At;
+    const later = state.stage > 1, heavy = tune.heavyShare * (later ? tune.heavyShare2 : 1);
+    const chargeFrom = Math.min(state.law === 'marsh' ? 15 : 999, later ? tune.heavyAt2 : tune.phase2At);
     if (t >= chargeFrom) {
-      S.charger -= dt * rate * tune.heavyShare * (state.law === 'marsh' ? 1.4 : 1);
+      S.charger -= dt * rate * heavy * (state.law === 'marsh' ? 1.4 : 1);
       if (S.charger <= 0 && alive < tune.enemyCap) {
         S.charger += tune.chargerEvery * (1 - 0.45 * clamp((t - chargeFrom) / (tune.stageTime - chargeFrom), 0, 1));
         spawnEnemy('charger', pick());
       }
     }
-    if (t >= tune.archerAt) {
-      S.archer -= dt * rate * tune.heavyShare;
+    if (t >= (later ? tune.archerAt2 : tune.archerAt)) {
+      S.archer -= dt * rate * heavy;
       if (S.archer <= 0 && alive < tune.enemyCap) { S.archer += tune.archerEvery; spawnEnemy('archer', pick()); }
     }
     if (!S.elite && t >= tune.eliteAt) { S.elite = true; spawnEnemy('elite', pick()); toast('菁英 犀王 從日影中走出', 'warn'); }

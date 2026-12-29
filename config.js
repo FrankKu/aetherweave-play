@@ -72,6 +72,12 @@
     hpRamp: R(2.8, 0, 5, 0.05),             // enemy HP grows by this share over a stage
     stage2Hp: R(2.2, 1, 4, 0.05),           // enemy HP multiplier in the second world
     stage2Rate: R(1.15, 1, 3, 0.05),        // spawn-rate multiplier in the second world
+    // Chargers and archers in the second world. With a full build they fell before they could strike: in
+    // a real run no red warning came near for 114 s, so nothing hurt and 古鏡 had nothing to dodge.
+    heavyAt2: R(5, 0, 120, 5), archerAt2: R(20, 0, 200, 5), // s: when each kind joins there
+    heavyShare2: R(1.2, 0.5, 4, 0.1),         // times as many of them
+    heavyHp2: R(1.8, 1, 10, 0.1),             // times their HP, over stage2Hp
+    bossHp2: R(3, 1, 8, 0.1),             // the second guardian's HP, times the first's
     chaserEvery1: R(1.3, 0.2, 5, 0.05),     // s between chaser groups, 0-30 s
     chaserEvery2: R(0.85, 0.2, 5, 0.05),    // 30-90 s
     chaserEvery3: R(0.6, 0.2, 5, 0.05),     // 90-150 s
