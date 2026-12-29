@@ -77,7 +77,7 @@
     heavyAt2: R(5, 0, 120, 5), archerAt2: R(20, 0, 200, 5), // s: when each kind joins there
     heavyShare2: R(1.2, 0.5, 4, 0.1),         // times as many of them
     heavyHp2: R(1.8, 1, 10, 0.1),             // times their HP, over stage2Hp
-    bossHp2: R(3, 1, 8, 0.1),             // the second guardian's HP, times the first's
+    bossHp2: R(2, 1, 8, 0.1),             // the second guardian's HP, times the first's
     chaserEvery1: R(1.3, 0.2, 5, 0.05),     // s between chaser groups, 0-30 s
     chaserEvery2: R(0.85, 0.2, 5, 0.05),    // 30-90 s
     chaserEvery3: R(0.6, 0.2, 5, 0.05),     // 90-150 s
@@ -142,7 +142,11 @@
     fuseRockEvery: R(0.3, 0, 3, 0.05),      // s between two rocks: few and large are seen, many and small were not (1403 in one run went unnoticed)
     fuseBurst: R(0.8, 0, 4, 0.05), fuseThrow: R(3, 0, 8, 0.1), // 山澤損: as the lake closes, share of B, m thrown out
 
-    fuseRing: R(6, 0, 10, 1),               // 山地剝, 山水蒙: rocks a cast sends out, every way; 艮為山: as the ridge breaks
+    fuseRing: R(6, 0, 10, 1),               // 山地剝: rocks a cast sends out, every way; 艮為山: as the ridge breaks
+    fallN: R(8, 0, 20, 1), fallGap: R(0.15, 0, 0.5, 0.01), // 山水蒙: boulders that fall with each wave, s between two (rocks rolling off at its edge went unfelt)
+    fallTime: R(0.38, 0.1, 1.5, 0.02),      // s one takes to come down
+    fallCoef: R(1.2, 0, 4, 0.05), fallR: R(3.4, 0.5, 6, 0.1), // share of B, m it strikes round it
+    fallRange: R(13, 4, 16, 0.5), fallDown: R(5.5, 2, 12, 0.5), // m from you at most, and less towards the foot of the screen: they must land in sight
     fuseBack: R(1, 0, 3, 0.05),             // 坎為水: the water comes back, at this share of the wave's damage
     fuseLong: R(2, 1, 4, 0.1),              // 艮為山: times the ridge's length
 

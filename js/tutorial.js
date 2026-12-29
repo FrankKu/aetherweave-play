@@ -165,7 +165,7 @@ const PAGES = [
     text('做到的當下會喊出招名。任一條爻全亮，立刻免費齊發一次，每關每條一次。只看你怎麼打，不看你帶什麼', x, y + 18, 18, '#c8b8e8', 'left'); } },
   { name: '敵人', draw(x, y, w) { const E = [
     ['chaser', '數量最多，直直走向你。碰到就會受傷，引成一團再清掉', null], ['charger', '停下來畫出紅色長條，接著沿著它衝刺。往旁邊閃出長條', 'lane'], ['archer', '保持距離，畫出細紅線後放箭。艮的岩脊能擋箭', 'line'],
-    ['elite', '每關約 100 秒出現一隻，連續衝刺兩次，拉不動也推不動。打倒必有寶箱與道具', 'lane'], ['boss', `撐過 ${tune.stageTime} 秒後登場，有三招：直線衝鋒、扇形箭雨、三圈地面震波。震波要在紅圈碰到你的瞬間閃過`, 'fan']];
+    ['elite', '每關約 100 秒出現一隻，連續衝刺兩次，拉不動也推不動。打倒必有寶箱與道具', 'lane'], ['boss', `撐過 ${tune.stageTime} 秒後登場，有三招：直線衝鋒、扇形箭雨、三圈地面震波。震波一出現就往外走，或在紅圈碰到你的瞬間閃過；閃過或被打中一圈，其餘就會消失`, 'fan']];
     for (const [k, body, mark] of E) { panel(x - 6, y, w + 6, 92, 0.6); warnIcon(x + 50, y + 46, mark, k); text(KIND_NAMES[k][0], x + 108, y + 32, 24, GOLD, 'left'); text(KIND_NAMES[k][1], x + 108, y + 64, 17, '#c8c0d8', 'left'); para(body, x + 226, y + 34, w - 240, 19, PAPER, 1.4); y += 99; }
     para(`怪潮會越來越密：第一關 ${tune.phase2At} 秒後出現衝鋒怪，第二關幾乎一開場就有。${tune.phase3At} 秒後兩側夾擊。敵人的生命會隨時間增加，第二關的衝鋒怪、射手與守衛特別耐打`, x, y + 16, w, 19, '#c8b8e8', 1.4); } },
   { name: '寶物', draw(x, y, w) { const gem = (c, f) => { ctx.fillStyle = c; f(); };

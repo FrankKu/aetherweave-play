@@ -254,7 +254,7 @@ function noise(dur, vol, freq, q = 1) {
 const sfxLast = {}; let sfxN = 0;
 function sfx(name) {
   if (!audio || muted) return;
-  const now = audio.ac.currentTime, gap = { ice: 0.07, kill: 0.05, sword: 0.08, tide: 0.2, hit: 0.05 }[name] || 0.04;
+  const now = audio.ac.currentTime, gap = { fall: 0.06, ice: 0.07, kill: 0.05, sword: 0.08, tide: 0.2, hit: 0.05 }[name] || 0.04;
   if (now - (sfxLast[name] || 0) < gap) return; sfxLast[name] = now; sfxN++;
   const v = 1 + (sfxN % 5) * 0.03;
   switch (name) {
@@ -265,6 +265,7 @@ function sfx(name) {
     case 'earth': tone(70, 0.3, 'sine', 0.15, 0.8); break;
     case 'thunder': noise(0.25, 0.18, 1800, 0.6); tone(70, 0.3, 'sawtooth', 0.08, 0.5); break;
     case 'fire': tone(300 * v, 0.1, 'sawtooth', 0.04, 1.8); break;
+    case 'fall': tone(62, 0.32, 'sine', 0.3, 0.45); noise(0.28, 0.2, 260); break; // a heavy thud
     case 'blast': noise(0.2, 0.12, 700); break;
     case 'dui': tone(880, 0.18, 'sine', 0.06, 0.6); tone(1320, 0.12, 'sine', 0.03); break;
     case 'dodge': noise(0.16, 0.14, 2400, 0.8); break;
@@ -630,6 +631,11 @@ function renderWorld() {
     if (f.type === 'tide') {
       const m = F.friendly.get(ringGeo(q(Math.max(0, f.r - 0.6)), q(f.r))); m.position.set(f.x, 0.08, f.z);
       m.material.color.set(TRIGRAMS.kan.hex); m.material.opacity = 0.75 * (1 - k * 0.4) * fa;
+    } else if (f.type === 'boulder') { // it has struck: a ring of dust runs out, stones fly, the rock sinks away
+      const m = F.friendly.get(ringGeo(q(f.r * (0.5 + 0.7 * k)), q(f.r * (0.75 + 0.75 * k)))); m.position.set(f.x, 0.1, f.z); m.material.color.set('#ffc247'); m.material.opacity = 0.9 * (1 - k);
+      const r = 2 * (1 - k * 0.35), y = 0.9 - k * 2.2; F.rock.add(trs(f.x, y, f.z, f.a + 3, f.a, 0, r, r, r), col('#6b4a2e')); F.rockRim.add(trs(f.x, y, f.z, f.a + 3, f.a, 0, r * 1.12, r * 1.12, r * 1.12), null);
+      for (let i = 0; i < 9; i++) { const a = f.a + i / 9 * TAU, d = f.r * (0.4 + 1.0 * k), s = 0.42 * (1 - k * 0.7); F.rock.add(trs(f.x + Math.sin(a) * d, 0.3 + 5 * k * (1 - k) * (1 + i % 3 * 0.4), f.z + Math.cos(a) * d, k * 9 + i, i, 0, s, s, s), col(i % 2 ? '#8a6242' : '#6b4a2e')); }
+      for (let i = 0; i < 6; i++) { const a = f.a + 0.5 + i / 6 * TAU, d = f.r * (0.5 + 0.6 * k), s = 0.75 * (1 - k); F.puff.add(trs(f.x + Math.sin(a) * d, 0.4 + k, f.z + Math.cos(a) * d, 0, 0, 0, s, s, s), col('#d9b98c')); }
     } else if (f.type === 'blast') {
       const m = F.friendly.get(G.sphere); m.position.set(f.x, 0.2, f.z); const r = f.r * (0.4 + 0.6 * k); m.scale.set(r, r * 0.45, r);
       m.material.color.set(TRIGRAMS[f.c].hex); m.material.opacity = 0.7 * (1 - k) * fa;
@@ -682,6 +688,12 @@ function renderWorld() {
     F.rock.add(trs(k.x, up, k.z, k.spin, yaw, 0, r, r, r), col('#6b4a2e')); F.rockRim.add(trs(k.x, up, k.z, k.spin, yaw, 0, r * 1.14, r * 1.14, r * 1.14), null);
     const m = F.friendly.get(G.flat); m.position.set(k.x - k.vx / l * len / 2, 0.08, k.z - k.vz / l * len / 2); m.rotation.y = yaw; m.scale.set(r * 1.5, 1, Math.max(0.1, len)); m.material.color.set('#ffb84a'); m.material.opacity = 0.55;
     for (let i = 1; i <= 4; i++) F.puff.add(trs(k.x - k.vx / l * i * 0.9 + Math.sin(i * 9 + k.spin) * 0.5, 0.5, k.z - k.vz / l * i * 0.9 + Math.cos(i * 7 + k.spin) * 0.5, 0, 0, 0, 0.5 - i * 0.08, 0.5 - i * 0.08, 0.5 - i * 0.08), col('#d9b98c'));
+  }
+  for (const f of state.falls) if (f.on) { // a boulder on its way down, its shadow closing under it
+    const k = clamp(f.t / tune.fallTime, 0, 1), up = 1.2 + 15 * (1 - k * k), r = 2, m = F.friendly.get(G.disc), s = tune.fallR * (0.35 + 0.65 * k);
+    m.position.set(f.x, 0.07, f.z); m.scale.set(s, 1, s); m.material.color.set('#3a2c22'); m.material.opacity = 0.2 + 0.4 * k;
+    F.rock.add(trs(f.x, up, f.z, f.a + k * 3, f.a, 0, r, r, r), col('#6b4a2e')); F.rockRim.add(trs(f.x, up, f.z, f.a + k * 3, f.a, 0, r * 1.12, r * 1.12, r * 1.12), null);
+    for (let i = 1; i <= 4; i++) F.puff.add(trs(f.x + Math.sin(i * 5 + f.a) * 0.4, up + i * 1.3, f.z, 0, 0, 0, 0.7 - i * 0.13, 1 - i * 0.15, 0.7 - i * 0.13), col('#ffcf80'));
   }
   for (const d of state.chests) { // the chest: a box, a lid, a gold band, and a beam seen from afar
     const y = 0.42 + Math.abs(Math.sin(t * 3)) * 0.12, a = t * 0.6;

@@ -38,7 +38,7 @@ function xpNeed(L) { return Math.round(tune.xpBase + tune.xpLin * (L - 1) + tune
 function startStage(n) {
   state.stage = n; state.world = worldFor(state.hex); state.law = state.world.law;
   state.stageT = 0; state.phase = 'horde'; state.clearT = 0;
-  state.enemies = []; state.shots = []; state.balls = []; state.bolts = []; state.gems = []; state.pills = []; state.drops = []; state.chests = []; state.rocks = [];
+  state.enemies = []; state.shots = []; state.balls = []; state.bolts = []; state.gems = []; state.pills = []; state.drops = []; state.chests = []; state.rocks = []; state.falls = [];
   state.fx = []; state.pools = []; state.gusts = []; state.ridge = null; state.queue = []; state.deaths = []; state.nums = []; state.pops = []; state.hazards = []; state.toasts = []; state.banner = 0;
   state.spawn = { chaser: 0.5, charger: 0, archer: 0, elite: false, boss: false, minion: 0, minionA: 0 };
   state.shadowA0 = rng() * TAU; state.bossId = -1;
@@ -349,7 +349,7 @@ function updateBoss(e, dt, dx, dz, d) {
         e.hz = { type: 'wedge', x: e.x, z: e.z, dir: Math.atan2(dx, dz), arc: tune.fanAngle * Math.PI / 180, r: tune.fanRange, t: 0, dur: 1.3, owner: e.id };
         state.hazards.push(e.hz);
       } else {
-        e.mode = 'bwave'; e.st = 1.0; e.waves = 0; e.waveT = 0;
+        e.mode = 'bwave'; e.st = 1.0; e.waves = 0; e.waveT = 0; e.waveSet = { over: false };
         e.hz = { type: 'circle', x: e.x, z: e.z, r: 14, t: 0, dur: 1.0, owner: e.id, outlineOnly: true };
         state.hazards.push(e.hz);
       }
@@ -382,7 +382,7 @@ function updateBoss(e, dt, dx, dz, d) {
     if (e.st <= 0) {
       if (e.hz) removeHz(e);
       e.waveT -= dt;
-      if (e.waveT <= 0 && e.waves < 3) { e.waves++; e.waveT = 0.65; state.hazards.push({ type: 'wave', x: e.x, z: e.z, r: 0.5, max: 14, t: 0, hit: false, owner: e.id }); sfx('wave'); }
+      if (e.waveT <= 0 && e.waves < 3) { e.waves++; e.waveT = 0.65; if (!e.waveSet.over) { state.hazards.push({ type: 'wave', x: e.x, z: e.z, r: 0.5, max: 14, t: 0, hit: false, owner: e.id, set: e.waveSet }); sfx('wave'); } }
       if (e.waves >= 3 && e.waveT <= 0) { e.mode = 'move'; e.st = tune.bossRest; }
     }
   }
@@ -502,9 +502,28 @@ function toRock(e, o) {
   state.rockAt = state.totalTime; e.rolled = true; rollRock(e.x, e.z, dx, dz);
 }
 const fusedAs = (art, key) => !!state.fused && state.fused.art === art && state.fused.key === key;
-function ringRocks(x, z, r = 1, swirl = 0) { // every way from one spot; a turn each time, so the gaps move. r: how far out they start; swirl: rad they turn aside, to roll round it
+function ringRocks(x, z) { // every way from one spot; a turn each time, so the gaps move
   const n = Math.min(tune.fuseRing, tune.fuseRockMax - state.rocks.length), a0 = state.rocksMade * 0.7;
-  for (let i = 0; i < n; i++) { const a = a0 + i / n * TAU; rollRock(x + Math.sin(a) * r, z + Math.cos(a) * r, Math.sin(a + swirl), Math.cos(a + swirl)); }
+  for (let i = 0; i < n; i++) { const a = a0 + i / n * TAU; rollRock(x + Math.sin(a), z + Math.cos(a), Math.sin(a), Math.cos(a)); }
+}
+// 山水蒙: boulders out of the sky. Each picks its spot as it starts to fall: the thickest crowd in sight
+// that no other boulder is on its way to.
+function fallSpot() {
+  const p = state.player, R = tune.fallR, taken = state.falls.filter(f => f.on); let best = null, most = 0;
+  for (const e of state.enemies) {
+    if (e.dead || dist2(e.x, e.z, p.x, p.z) > tune.fallRange ** 2 || e.z - p.z > tune.fallDown || taken.some(f => dist2(f.x, f.z, e.x, e.z) < R * R)) continue;
+    let n = passesRidge(e) ? 3 : 0; near(e.x, e.z, R, () => { n++; }); if (n > most) { most = n; best = e; }
+  }
+  return best;
+}
+function updateFalls(dt) {
+  for (const f of state.falls) {
+    if (!f.on) { f.wait -= dt; if (f.wait > 0) continue; const e = fallSpot(); if (!e) { f.done = true; continue; } f.on = true; f.x = e.x; f.z = e.z; f.t = 0; state.rocksMade++; continue; }
+    f.t += dt; if (f.t < tune.fallTime) continue;
+    f.done = true; near(f.x, f.z, tune.fallR, e => damage(e, pct(tune.fallCoef, skill('kan')), { src: 'kan', proc: true, rock: true, volley: f.volley }));
+    state.fx.push({ type: 'boulder', x: f.x, z: f.z, a: f.a, r: tune.fallR, t: 0, dur: 0.6 }); shake(0.2); sfx('fall');
+  }
+  state.falls = state.falls.filter(f => !f.done);
 }
 function rollRock(x, z, dx, dz) {
   state.rocksMade++; sfx('rock'); shake(0.12);
@@ -740,7 +759,8 @@ function castKan(s) {
   state.fx.push(ring);
   if (br('kan_echo')) state.fx.push({ ...ring, hit: [], dmg: ring.dmg * tune.kanEchoMult, proc: true, delay: tune.kanEchoDelay });
   if (fusedAs('mirror', 'kan')) state.fx.push({ ...ring, hit: [], r: R, dmg: ring.dmg * tune.fuseBack, proc: true, back: true, delay: tune.kanSpread });
-  if (fusedAs('seal', 'kan')) ringRocks(p.x, p.z, R * 0.7, 1.2); // at the wave's edge: nearer in, it has felled them all
+  if (fusedAs('seal', 'kan')) for (let i = 0; i < tune.fallN; i++) state.falls.push({ on: false, wait: i * tune.fallGap, // the first come down before the water gets there, the rest between two waves
+     a: i * 2.4, volley: curVolley });
   sfx('tide'); return true;
 }
 function castXun(s) { // the blade that flies: at an enemy the circle does not reach
@@ -898,7 +918,7 @@ function updateEffects(dt) {
     sfx('blast');
   }
   state.balls = state.balls.filter(b => !b.done);
-  if (state.rocks.length) updateRocks(dt);
+  if (state.rocks.length) updateRocks(dt); updateFalls(dt);
   // The ridge, rings of water, lightning marks, stones on their way back.
   if (state.ridge) { state.ridge.t += dt; if (state.ridge.t >= state.ridge.dur) endRidge(); }
   for (const f of state.fx) {
@@ -938,10 +958,11 @@ function updateEffects(dt) {
       const d = Math.hypot(p.x - h.x, p.z - h.z);
       if (!h.hit && Math.abs(d - h.r) < 0.55) {
         if (p.inv > 0 && p.dash > -tune.dodgeInvuln) { h.hit = true; dodgeSuccess(); } else if (hurt(tune.bossWaveDmg, 'boss')) h.hit = true;
+        if (h.hit && h.set) h.set.over = true; // one attack, one blow: met or dodged, its other rings are gone. Two of them killed from full HP in 1.2 s
       }
     }
   }
-  state.hazards = state.hazards.filter(h => h.type !== 'wave' || h.r < h.max);
+  state.hazards = state.hazards.filter(h => h.type !== 'wave' || (h.r < h.max && !(h.set && h.set.over)));
   // Gems and pills.
   const mag = Math.max(tune.magnetRadius * (1 + boost('magnet')), state.stage === 1 && state.stageT < 30 ? tune.firstMagnet : 0);
   for (const g of state.gems) {
