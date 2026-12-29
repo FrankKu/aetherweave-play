@@ -417,19 +417,20 @@ function artifactBoxes() { // the artifacts, then a random one
 }
 function drawArtifact(sel) {
   ctx.fillStyle = 'rgba(16,12,30,0.6)'; ctx.fillRect(0, 0, W, H);
-  text('選一件道器：做到它要求的動作，所有卦技立刻各放一次', W / 2 + 60, 54, 26, GOLD);
+  text('選一件道器，整局不換：它決定怎麼齊發，也決定融合成什麼', W / 2 + 60, 54, 26, GOLD);
   panel(BACK_BTN.x, BACK_BTN.y, BACK_BTN.w, BACK_BTN.h, 0.7); text('← 換行旅者', BACK_BTN.x + BACK_BTN.w / 2, BACK_BTN.y + BACK_BTN.h / 2, 20, PAPER);
   for (const [i, b] of artifactBoxes().entries()) {
     const A = ARTIFACTS[ARTIFACT_ORDER[i]], on = i === sel, c = A ? A.color : '#c8b8e8', mx = b.x + b.w / 2;
     ctx.fillStyle = 'rgba(28,22,44,0.92)'; roundRect(b.x, b.y, b.w, b.h, 14); ctx.fill();
     ctx.strokeStyle = on ? '#fff2c0' : c; ctx.lineWidth = on ? 5 : 2; roundRect(b.x, b.y, b.w, b.h, 14); ctx.stroke();
     if (!A) { text('？', mx, b.y + 100, 90, c); text('隨機', mx, b.y + 196, 34, c); para('從左邊兩件道器裡隨機帶一件', b.x + 24, b.y + 250, b.w - 48, 21, '#e8e2f2', 1.45, 'center'); continue; }
-    drawArtifactIcon(mx, b.y + 96, 110, A.key);
-    text(A.name, mx, b.y + 196, 34, c);
-    let y = b.y + 246;
-    for (const [label, body, col] of [['觸發條件', A.when, PAPER], ['怎麼用', A.tip, PAPER], ['限制', A.limit, '#e8dcc8']]) {
-      text(label, b.x + 24, y, 17, '#c8b8e8', 'left'); y = para(fillText(body), b.x + 24, y + 26, b.w - 48, 20, col, 1.35) + 8;
+    drawArtifactIcon(mx - 62, b.y + 66, 92, A.key);
+    text(A.name, mx + 42, b.y + 66, 36, c);
+    let y = b.y + 138;
+    for (const [label, body, col] of [['齊發', A.cast, '#ffe08a'], [`融合：卦技練滿 ${tune.fuseLevel} 級後`, A.fuse, '#ffe08a'], ['適合', A.fits, PAPER]]) {
+      text(label, b.x + 24, y, 18, '#c8b8e8', 'left'); y = para(fillText(body), b.x + 24, y + 29, b.w - 48, 22, col, 1.35) + 12;
     }
+    para(A.note, b.x + 24, b.y + b.h - 26, b.w - 48, 18, '#d8d0e8', 1.3);
   }
   text(touchMode ? '點一件道器' : '左右鍵或 A、D 選擇，Enter／空白鍵確定；也可用滑鼠點選；Esc 換行旅者', W / 2, H - 58, 18, '#d8d0e8');
 }

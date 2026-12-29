@@ -47,13 +47,18 @@ const TRIGRAMS = {
 const TRIGRAM_ORDER = ['qian', 'xun', 'kan', 'gen', 'kun', 'zhen', 'li', 'dui'];
 
 // Artifacts (GDD ch.05): one a run, no levels, no button. Do its action and every skill casts once.
+// cast, fuse, fits and note: the choice screen, short. when, tip, limit and fits: the handbook, in full.
 const ARTIFACTS = {
   mirror: { key: 'mirror', name: '古鏡', color: '#9fc4e8', deep: '#2f4f78',
     when: '成功閃過一次攻擊：衝鋒、箭、箭雨或震波', tip: '站在紅色預警裡時，閃到外面就算',
-    limit: '空閃和穿過敵人身體都不算；齊發後等 {volleyWait} 秒' },
+    limit: '空閃和穿過敵人身體都不算；齊發後等 {volleyWait} 秒',
+    cast: '成功閃過攻擊，所有卦技立刻各放一次', fuse: '敵人結冰，打倒就碎裂，傷到旁邊的敵人', fits: '喜歡在紅色預警裡穿梭的玩家；整局不閃避就不會齊發',
+    note: '從紅色預警裡閃到外面就算；空閃不算' },
   seal: { key: 'seal', name: '銅印', color: '#e0a868', deep: '#7a4a22',
     when: '在腳下的圈內守住 {sealStand} 秒', tip: '不用停步，在圈內繞著走就算',
-    limit: '圈的半徑 {sealRadius} 公尺，離開就重新計時；齊發後等 {volleyWait} 秒' },
+    limit: '圈的半徑 {sealRadius} 公尺，離開就重新計時；齊發後等 {volleyWait} 秒',
+    cast: '在腳下的圈內守住 {sealStand} 秒，所有卦技立刻各放一次', fuse: '放出巨石，輾過或砸中成群的敵人', fits: '想要穩定齊發的玩家；邊打邊在小範圍繞圈就好',
+    note: '圈內可以走動；離開圈就重新計時' },
 };
 const ARTIFACT_ORDER = ['mirror', 'seal'];
 

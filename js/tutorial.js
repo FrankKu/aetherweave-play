@@ -149,7 +149,7 @@ const PAGES = [
     yy = y + 340; L.slice(6).forEach((l, i) => { text(String(i + 7), x + 12, yy + 12, 21, GOLD); text(l[4], x + 36, yy + 12, 19, PAPER, 'left'); yy += 32; });
     rows([['紅色外框', '敵人的攻擊範圍，內側的亮線縮到底就會打下來。你自己的招式不會有紅框', '#ff8a7a'], ['黃色箭頭', '指向畫面外的寶箱；受傷時，粉紅箭頭指向回復丹'], ['地上的圈', '帶銅印時腳下的圈，守在裡面就會累積']], x, yy + 14, w, 19, 10, 130); } },
   { name: '道器', draw(x, y, w) { text('開局選一件，整局不換。做到它要求的動作，身上所有卦技立刻各放一次，叫做「齊發」', x, y + 14, 20, '#d8d0e8', 'left'); y += 50;
-    for (const k of ARTIFACT_ORDER) { const A = ARTIFACTS[k]; drawArtifactIcon(x + 56, y + 78, 84, k); text(A.name, x + 56, y + 150, 24, A.color); y = Math.max(y + 184, rows([['怎麼觸發', fillText(A.when)], ['訣竅', fillText(A.tip)], ['限制', fillText(A.limit)], ['適合', k === 'mirror' ? '喜歡在預警裡穿梭的玩家；整局不閃避就不會齊發' : '想要穩定齊發的玩家；邊打邊在小範圍繞圈就好']], x + 140, y + 6, w - 150, 19, 10, 110)) + 14; }
+    for (const k of ARTIFACT_ORDER) { const A = ARTIFACTS[k]; drawArtifactIcon(x + 56, y + 78, 84, k); text(A.name, x + 56, y + 150, 24, A.color); y = Math.max(y + 184, rows([['怎麼觸發', fillText(A.when)], ['訣竅', fillText(A.tip)], ['限制', fillText(A.limit)], ['適合', A.fits]], x + 140, y + 6, w - 150, 19, 10, 110)) + 14; }
     text(`齊發後要等 ${tune.volleyWait} 秒才能再觸發，不會改變卦技原本的冷卻。任一條爻全亮時，也會免費齊發一次`, x, y + 12, 19, '#c8b8e8', 'left'); } },
   { name: '卦技', subs: TRIGRAM_ORDER.map(k => ({ name: TRIGRAMS[k].ch, tri: k, hex: TRIGRAMS[k].hex })), draw(x, y, w, S) { const k = S.tri, T = TRIGRAMS[k], cd = s => s.replace('{cd}', cdBase(k));
     text(`${T.ch}・${T.skill}`, x, y + 18, 30, T.color, 'left'); text(`象徵${T.img}`, x + 190, y + 20, 18, '#c8c0d8', 'left');
