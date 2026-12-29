@@ -71,7 +71,7 @@
     enemyCap: R(170, 40, 300, 10),
     hpRamp: R(2.8, 0, 5, 0.05),             // enemy HP grows by this share over a stage
     stage2Hp: R(2.2, 1, 4, 0.05),           // enemy HP multiplier in the second world
-    stage2Rate: R(1.15, 1, 3, 0.05),        // spawn-rate multiplier in the second world
+    stage2Rate: R(2, 1, 3, 0.05),           // spawn-rate multiplier in the second world: a fused skill clears them as they come
     // Chargers and archers in the second world. With a full build they fell before they could strike: in
     // a real run no red warning came near for 114 s, so nothing hurt and 古鏡 had nothing to dodge.
     heavyAt2: R(5, 0, 120, 5), archerAt2: R(20, 0, 200, 5), // s: when each kind joins there

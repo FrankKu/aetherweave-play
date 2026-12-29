@@ -110,6 +110,10 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => down.delete(e.code));
 addEventListener('blur', () => { down.clear(); touch.stick = null; });
+// Another app, another tab or a locked screen: the fight waits on the pause screen until the player goes on.
+function leavePage() { down.clear(); touch.stick = null; touch.dodge = false; if (scene === 'play') scene = 'pause'; }
+document.addEventListener('visibilitychange', () => { if (document.hidden) leavePage(); });
+addEventListener('pagehide', leavePage);
 // Gamepad: polled each step into virtual codes (Pad*), edges into hit.
 const padPrev = {};
 function pollPad() {
@@ -222,7 +226,7 @@ function startAudio() {
       out.connect(ac.destination); audio = { ac, out };
     } catch (e) { return; }
   }
-  if (audio.ac.state === 'suspended') audio.ac.resume();
+  if (audio.ac.state !== 'running') audio.ac.resume().catch(() => {}); // an iPhone says 'interrupted' after another app
 }
 let shakeOn = true; // the pause screen's switch, kept on this device
 try { shakeOn = localStorage.getItem('aetherweave.shake') !== 'off'; } catch (e) { /* storage off */ }
