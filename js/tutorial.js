@@ -32,7 +32,7 @@ const TUTORIAL = [
     done: T => state.chestsOpened > T.c0 },
   { title: '六條爻', mark: 'hex', text: () => `右上的卦象有六條爻，各是一種殺法，做得越多越亮。試試二爻「一網打盡」：讓 ${tune.massN} 隻以上同時倒下`,
     start: T => { clearField(); T.m0 = state.rec.massKills; T.next = 0; for (const s of state.skills) s.cd = 0.8; }, tick: T => { T.next -= 1 / 60; if (state.enemies.length < 3 && T.next <= 0) { crowd(22, 1); T.next = 2.5; } }, done: T => state.rec.massKills > T.m0 },
-  { title: '融合：本命卦', mark: 'slots', text: () => '卦技練滿 8 級，乾、離、兌能和道器融合成「本命卦」，每局一次。教學先幫你把乾練滿：選那張發光的卡',
+  { title: '融合：本命卦', mark: 'slots', text: () => '卦技練滿 8 級，就能和道器融合成「本命卦」，每局一次。教學先幫你把乾練滿：選那張發光的卡',
     start: T => { clearField(); Object.assign(state.art, { key: 'mirror', t: 0, wait: 0, held: false }); skill('qian').lv = 8; state.pending = 1; T.after = 0; }, tick: T => { if (state.fused) { T.after += 1 / 60; if (state.enemies.length < 14) crowd(8, 420); } else if (!state.pending) state.pending = 1; }, done: T => T.after > 5 },
   { title: '過關', mark: 'hex', text: () => `每關撐過 ${tune.stageTime} 秒，再打倒守衛。結算時最亮的一條爻會翻轉，變成新的卦，也就是下一個世界`,
     start: () => clearField(), done: T => T.t > 6 },
@@ -156,8 +156,10 @@ const PAGES = [
     y = rows([['效果', fillText(cd(T.what))], ['何時施放', fillText(cd(T.when))], ['限制', fillText(cd(T.limit))], ['升級', `2、4、6、8 級各加傷害 ${Math.round(tune.lvDmg * 100)}%、${AREA_WORD[k] || '範圍'} ${Math.round(tune.lvArea * 100)}%、射程 ${Math.round(tune.lvReach * 100)}%${MORE_WORD[k] ? `；4 級和 8 級各多一發${MORE_WORD[k]}，打不同的敵人` : ''}`]], x, y + 52, w, 19, 8, 110) + 6;
     text('三項強化，3、5、7 級各選一項', x, y + 12, 20, GOLD, 'left'); y += 36;
     for (const b of BRANCHES[k]) { panel(x - 6, y, w + 6, 74, 0.6); text(b.name, x + 10, y + 37, 23, T.color, 'left'); text(fillText(b.what), x + 90, y + 24, 18, PAPER, 'left'); text(`${fillText(b.when)}；${fillText(b.limit)}`, x + 90, y + 52, 16, '#b8b0cc', 'left'); y += 82; } } },
-  { name: '融合', draw(x, y, w) { y = para(`卦技練滿 ${tune.fuseLevel} 級後，下次升級固定出現發光的融合卡。道器當上卦、卦技當下卦，合成你的「本命卦」。每局一次，等級、強化與道器都保留。目前乾、離、兌可以融合`, x, y + 14, w - 24, 19, '#d8d0e8', 1.4) + 4;
-    for (const a of ARTIFACT_ORDER) for (const k of ['qian', 'li', 'dui']) { const F = fusionOf(a, k); panel(x - 6, y, w + 6, 80, 0.6); drawHexagram(x + 36, y + 40, 48, F.bits, TRIGRAMS[k].color); text(hexName(F.bits), x + 76, y + 28, 22, TRIGRAMS[k].color, 'left'); text(`${ARTIFACTS[a].name}＋${TRIGRAMS[k].ch}`, x + 76, y + 56, 17, '#c8c0d8', 'left'); para(`${fillText(F.what)}${k === 'dui' ? '' : `。傷害 ${tune.fuseDmg} 倍`}`, x + 200, y + 28, w - 210, 18, PAPER, 1.4); y += 86; } } },
+  { name: '融合', subs: TRIGRAM_ORDER.map(k => ({ name: TRIGRAMS[k].ch, tri: k, hex: TRIGRAMS[k].hex })), draw(x, y, w, S) { const k = S.tri, T = TRIGRAMS[k];
+    y = para(`卦技練滿 ${tune.fuseLevel} 級後，下次升級固定出現發光的融合卡。道器當上卦、卦技當下卦，合成你的「本命卦」。每局一次，等級、強化與道器都保留，融合當下立刻齊發一次`, x, y + 14, w - 24, 19, '#d8d0e8', 1.4) + 8;
+    for (const a of ARTIFACT_ORDER) { const F = fusionOf(a, k); panel(x - 6, y, w + 6, 178, 0.6); drawHexagram(x + 66, y + 74, 92, F.bits, T.color); text(hexName(F.bits), x + 66, y + 146, 23, T.color); text(`${ARTIFACTS[a].name} ＋ ${T.ch}・${T.skill}`, x + 156, y + 30, 22, GOLD, 'left');
+      rows([['效果', `${fillText(F.what)}${k === 'dui' ? '' : `。${T.skill}傷害 ${tune.fuseDmg} 倍`}`], ['限制', fillText(F.limit)]], x + 156, y + 58, w - 176, 19, 10, 70); y += 190; } } },
   { name: '六爻', draw(x, y, w) { y = para('一個卦由六條線組成，最下面是初爻，最上面是上爻。每條爻各看一種殺法，做得越多越亮。過關時最亮的一條翻轉，陽變陰、陰變陽，成為新的卦，就是下一個世界。上一關變過的爻，這關休息', x, y + 14, w - 24, 19, '#d8d0e8', 1.4) + 6;
     [...YAO_RECORD].map((r, i) => [r, i]).reverse().forEach(([r, i]) => { panel(x - 6, y, w + 6, 58, 0.6); ctx.fillStyle = '#ffde78'; ctx.fillRect(x + 8, y + 23, 54, 12); text(YAO_NAMES[i], x + 78, y + 29, 21, GOLD, 'left'); text(r.label, x + 146, y + 29, 21, '#fff2c0', 'left'); text(fillText(r.how), x + 280, y + 29, 19, PAPER, 'left'); y += 64; });
     text('做到的當下會喊出招名。任一條爻全亮，立刻免費齊發一次，每關每條一次。只看你怎麼打，不看你帶什麼', x, y + 18, 18, '#c8b8e8', 'left'); } },

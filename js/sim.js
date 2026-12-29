@@ -485,7 +485,7 @@ function freeze(e) { // 古鏡: it stops where it is, its warning with it
 }
 // What the fused skill fells, or what falls while frozen, bursts into ice. Ice never makes more ice.
 function shatter(e, o) {
-  if (!state.fused || state.fused.art !== 'mirror' || o.ice || !(e.frozen > 0 || (o.src === state.fused.key && !o.proc && !o.dot))) return;
+  if (!state.fused || state.fused.art !== 'mirror' || o.ice || !(e.frozen > 0 || o.back || (o.src === state.fused.key && !o.proc && !o.dot))) return;
   const x = e.x, z = e.z; state.shatters++;
   state.fx.push({ type: 'ice', x, z, r: tune.fuseShatterR, a: e.phase, t: 0, dur: 0.55 }); sfx('ice');
   state.queue.push(() => near(x, z, tune.fuseShatterR, f => damage(f, pct(tune.fuseShatter, skill(state.fused.key)), { src: state.fused.key, proc: true, ice: true })));
@@ -493,12 +493,18 @@ function shatter(e, o) {
 // 銅印: what the fused skill fells flies off as a rock, the way it was struck. A rock never makes a rock.
 function toRock(e, o) {
   if (!state.fused || state.fused.art !== 'seal' || o.rock || o.dot || o.src !== state.fused.key || o.proc || state.rocks.length >= tune.fuseRockMax || state.totalTime - state.rockAt < tune.fuseRockEvery) return;
+  if (['kun', 'kan', 'zhen'].includes(o.src)) return; // these send theirs out with each cast
   const from = o.from || state.player; let dx = from.vx ?? e.x - from.x, dz = from.vz ?? e.z - from.z; const l = Math.hypot(dx, dz);
   if (l < 0.05) { dx = Math.sin(e.phase); dz = Math.cos(e.phase); } else { dx /= l; dz /= l; }
   // It rolls across, round you, through those closing in; straight on it would leave the screen at once.
   const p = state.player, ox = e.x - p.x, oz = e.z - p.z, d = Math.hypot(ox, oz) || 1, side = dx * oz - dz * ox >= 0 ? 1 : -1, turn = state.rocksMade % 2 ? side : -side;
   dx = -oz / d * turn * 0.96 - ox / d * 0.28; dz = ox / d * turn * 0.96 - oz / d * 0.28;
   state.rockAt = state.totalTime; e.rolled = true; rollRock(e.x, e.z, dx, dz);
+}
+const fusedAs = (art, key) => !!state.fused && state.fused.art === art && state.fused.key === key;
+function ringRocks(x, z, r = 1, swirl = 0) { // every way from one spot; a turn each time, so the gaps move. r: how far out they start; swirl: rad they turn aside, to roll round it
+  const n = Math.min(tune.fuseRing, tune.fuseRockMax - state.rocks.length), a0 = state.rocksMade * 0.7;
+  for (let i = 0; i < n; i++) { const a = a0 + i / n * TAU; rollRock(x + Math.sin(a) * r, z + Math.cos(a) * r, Math.sin(a + swirl), Math.cos(a + swirl)); }
 }
 function rollRock(x, z, dx, dz) {
   state.rocksMade++; sfx('rock'); shake(0.12);
@@ -733,6 +739,8 @@ function castKan(s) {
   const ring = { type: 'tide', x: p.x, z: p.z, r: 0.3, R, t: 0, dur: tune.kanSpread, hit: [], dmg: pct(tune.kanCoef, s), volley: curVolley };
   state.fx.push(ring);
   if (br('kan_echo')) state.fx.push({ ...ring, hit: [], dmg: ring.dmg * tune.kanEchoMult, proc: true, delay: tune.kanEchoDelay });
+  if (fusedAs('mirror', 'kan')) state.fx.push({ ...ring, hit: [], r: R, dmg: ring.dmg * tune.fuseBack, proc: true, back: true, delay: tune.kanSpread });
+  if (fusedAs('seal', 'kan')) ringRocks(p.x, p.z, R * 0.7, 1.2); // at the wave's edge: nearer in, it has felled them all
   sfx('tide'); return true;
 }
 function castXun(s) { // the blade that flies: at an enemy the circle does not reach
@@ -747,7 +755,7 @@ function castGen(s) {
   const p = state.player, all = targets(reach(s), manyOf(s)), t = all[0];
   if (!t) return false;
   const l = Math.hypot(t.x - p.x, t.z - p.z) || 1, ux = -(t.z - p.z) / l, uz = (t.x - p.x) / l; // across the way to you
-  const g = { x: t.x, z: t.z, ux, uz, len: tune.genLen * (br('gen_long') ? 1 + tune.genLenUp : 1) * lvArea(s), wide: tune.genWide, t: 0, dur: tune.genTime, returned: false };
+  const g = { x: t.x, z: t.z, ux, uz, len: tune.genLen * (br('gen_long') ? 1 + tune.genLenUp : 1) * lvArea(s) * (fusedAs('seal', 'gen') ? tune.fuseLong : 1), wide: tune.genWide, t: 0, dur: tune.genTime, returned: false };
   const hits = new Set(), quake = tune.genQuake * lvArea(s);
   for (const o of all) { // the rock rises under the first; under the others the ground only breaks
     const at = { ...g, x: o.x, z: o.z }; near(at.x, at.z, g.len / 2 + quake + 1, e => { if (ridgeDist(at, e.x, e.z) <= e.r + quake) hits.add(e); });
@@ -763,6 +771,9 @@ function castGen(s) {
 }
 function endRidge() {
   const g = state.ridge; state.ridge = null;
+  if (fusedAs('seal', 'gen')) for (let i = 0; i < tune.fuseRing && state.rocks.length < tune.fuseRockMax; i++) { // 艮為山: the whole ridge breaks into rocks, half to each side
+    const k = (i + 0.5) / tune.fuseRing - 0.5, side = i % 2 ? 1 : -1; rollRock(g.x + g.ux * g.len * k, g.z + g.uz * g.len * k, -g.uz * side, g.ux * side);
+  }
   if (!br('gen_burst')) return;
   for (const k of [-0.35, 0, 0.35]) state.fx.push({ type: 'blast', x: g.x + g.ux * g.len * k, z: g.z + g.uz * g.len * k, r: tune.genBurstR, t: 0, dur: 0.35, c: 'gen' });
   state.queue.push(() => near(g.x, g.z, g.len / 2 + tune.genBurstR + 1, e => { if (ridgeDist(g, e.x, e.z) <= tune.genBurstR + e.r) damage(e, pct(tune.genBurstCoef), { src: 'gen', proc: true }); }));
@@ -773,6 +784,8 @@ function castKun(s) {
   for (const e of hits) damage(e, pct(tune.kunCoef, s), { src: 'kun' });
   s.count = (s.count || 0) + Math.min(hits.length, tune.kunHealCap);
   while (s.count >= tune.kunHealHits) { s.count -= tune.kunHealHits; heal(p.maxHp * (br('kun_heal') ? tune.kunHealUp : tune.kunHeal)); }
+  if (fusedAs('seal', 'kun')) ringRocks(t.x, t.z);
+  if (fusedAs('mirror', 'kun')) state.fx.push({ type: 'ice', x: t.x, z: t.z, r, a: s.count, t: 0, dur: 0.4 });
   state.fx.push({ type: 'quake', x: t.x, z: t.z, r, t: 0, dur: 0.45 });
   sfx('earth'); return true;
 }
@@ -790,6 +803,9 @@ function zhenFall(x, z, volley) { // the bolt lands where the ring was drawn, th
   bolt(x, z, r);
   for (const e of hits) damage(e, pct(tune.zhenCoef, s), { src: 'zhen', volley });
   if (!hits.length) return;
+  if (fusedAs('seal', 'zhen') && state.rocks.length < tune.fuseRockMax) { // 山雷頤: every bolt splits a rock from the ground; it rolls across, round you
+    const p = state.player, dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz) || 1, turn = state.rocksMade % 2 ? 1 : -1; rollRock(x, z, -dz / d * turn, dx / d * turn);
+  }
   let from = hits[0]; for (const e of hits) if (dist2(x, z, e.x, e.z) < dist2(x, z, from.x, from.z)) from = e;
   state.queue.push(() => {
     const done = hits.slice(), n = tune.zhenJumps + (br('zhen_more') ? tune.zhenJumpsUp : 0);
@@ -889,11 +905,11 @@ function updateEffects(dt) {
     if (f.delay > 0) { f.delay -= dt; f.x = p.x; f.z = p.z; continue; } // 疊浪 starts from where you are by then
     f.t += dt;
     if (f.type === 'tide') {
-      f.r = 0.3 + (f.R - 0.3) * Math.min(1, f.t / f.dur);
-      near(f.x, f.z, f.r, e => {
-        if (f.hit.includes(e.id)) return;
+      const k = Math.min(1, f.t / f.dur); f.r = 0.3 + (f.R - 0.3) * (f.back ? 1 - k : k); // 坎為水 comes home from the edge
+      near(f.x, f.z, f.back ? f.R : f.r, e => {
+        if (f.hit.includes(e.id) || (f.back && Math.hypot(e.x - f.x, e.z - f.z) < f.r)) return;
         f.hit.push(e.id);
-        damage(e, f.dmg, { src: 'kan', proc: f.proc, volley: f.volley });
+        damage(e, f.dmg, { src: 'kan', proc: f.proc, back: f.back, volley: f.volley });
         if (!e.dead) applySlow(e, br('kan_deep') ? tune.kanDeepSlow : tune.kanSlow, tune.kanSlowAtk, tune.kanSlowTime);
       });
     } else if (f.type === 'zmark') { if (f.t >= f.dur && !f.done) { f.done = true; zhenFall(f.x, f.z, f.volley); }

@@ -91,7 +91,7 @@
     // chaser has 80, so 乾, 坎, 艮, 坤, 震 and 離 fell one with a single hit at the start. It was 7.1
     // until the first playtest: hits felt weak.
     enemyHpScale: R(4, 0.5, 20, 0.1),
-    enemyDmgScale: R(1.6, 0.2, 5, 0.1), stage2Dmg: R(1.2, 1, 4, 0.05), // times every blow you take, and again in the second world
+    enemyDmgScale: R(1.6, 0.2, 5, 0.1), stage2Dmg: R(1.6, 1, 4, 0.05), // times every blow you take, and again in the second world
     eliteSlowK: R(0.5, 0, 1, 0.05),         // an elite takes this share of a slow; it cannot be pulled
     chaserHp: R(20, 5, 100, 1), chaserSpeed: R(3.0, 1, 7, 0.1), chaserDmg: R(8, 1, 40, 1),
     chargerHp: R(50, 10, 300, 5), chargerSpeed: R(2.3, 0.5, 6, 0.1), chargerDmg: R(18, 1, 60, 1),
@@ -141,6 +141,10 @@
     fuseRockSpeed: R(12, 3, 40, 1), fuseRockR: R(1.2, 0.2, 2, 0.05), fuseRockMax: R(10, 1, 100, 1), // m/s, m, rocks at once
     fuseRockEvery: R(0.3, 0, 3, 0.05),      // s between two rocks: few and large are seen, many and small were not (1403 in one run went unnoticed)
     fuseBurst: R(0.8, 0, 4, 0.05), fuseThrow: R(3, 0, 8, 0.1), // 山澤損: as the lake closes, share of B, m thrown out
+
+    fuseRing: R(6, 0, 10, 1),               // 山地剝, 山水蒙: rocks a cast sends out, every way; 艮為山: as the ridge breaks
+    fuseBack: R(1, 0, 3, 0.05),             // 坎為水: the water comes back, at this share of the wave's damage
+    fuseLong: R(2, 1, 4, 0.1),              // 艮為山: times the ridge's length
 
     // ---- 乾 天行 (sword light through a line of enemies)
     qianCd: R(1.2, 0.2, 4, 0.05), qianCoef: R(1, 0.1, 4, 0.05), qianPierce: R(5, 1, 20, 1),

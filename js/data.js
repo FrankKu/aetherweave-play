@@ -65,13 +65,23 @@ const BOOSTS = {
 };
 const BOOST_ORDER = ['speed', 'magnet', 'haste'];
 
-// Fusions (GDD ch.05): the artifact is the upper trigram, the skill the lower. The first six.
+// Fusions (GDD ch.05): the artifact is the upper trigram, the skill the lower. All eight skills with the first two artifacts.
 const ART_TRI = { mirror: 'kan', seal: 'gen' };
 const FUSIONS = {
-  mirror: { qian: { what: '劍氣不限穿透人數，命中的敵人結冰 {fuseFreeze} 秒；打倒的敵人碎裂，傷到旁邊的敵人', limit: '菁英只會變慢，守衛不受影響；碎冰不會再引發碎裂' },
+  mirror: { zhen: { what: '被落雷劈中的敵人結冰 {fuseFreeze} 秒；打倒的敵人碎裂，傷到旁邊的敵人', limit: '菁英只會變慢，守衛不受影響；碎冰不會再引發碎裂' },
+    kun: { what: '地面震裂成冰，圈內敵人結冰 {fuseFreeze} 秒；打倒的敵人碎裂，傷到旁邊的敵人', limit: '菁英只會變慢，守衛不受影響；碎冰不會再引發碎裂' },
+    xun: { what: '風刃碰到的敵人結冰 {fuseFreeze} 秒；打倒的敵人碎裂，傷到旁邊的敵人', limit: '菁英只會變慢，守衛不受影響；碎冰不會再引發碎裂' },
+    kan: { what: '水波到底後倒捲回來，再打一次；敵人結冰 {fuseFreeze} 秒，打倒就碎裂，傷到旁邊的敵人', limit: '菁英只會變慢，守衛不受影響；碎冰不會再引發碎裂' },
+    gen: { what: '岩脊立起時，震到的敵人結冰 {fuseFreeze} 秒；打倒的敵人碎裂，傷到旁邊的敵人', limit: '菁英只會變慢，守衛不受影響；碎冰不會再引發碎裂' },
+    qian: { what: '劍氣不限穿透人數，命中的敵人結冰 {fuseFreeze} 秒；打倒的敵人碎裂，傷到旁邊的敵人', limit: '菁英只會變慢，守衛不受影響；碎冰不會再引發碎裂' },
     li: { what: '火球炸到的敵人結冰 {fuseFreeze} 秒；打倒的敵人碎裂，傷到旁邊的敵人', limit: '菁英只會變慢，守衛不受影響；碎冰不會再引發碎裂' },
     dui: { what: '水澤消失時，圈內敵人全部結冰 {fuseFreeze} 秒；結冰時被打倒就碎裂，傷到旁邊的敵人', limit: '菁英只會變慢，守衛不受影響；碎冰不會再引發碎裂' } },
-  seal: { qian: { what: '劍氣不限穿透人數；被打倒的敵人化成巨大滾石滾出去，輾過一路上的敵人', limit: '一顆最多輾過 {fuseRockHits} 名；被滾石打倒的不會再變成滾石' },
+  seal: { zhen: { what: '每道落雷都從地上劈出一顆巨大滾石，輾過一路上的敵人', limit: '一顆最多輾過 {fuseRockHits} 名；被滾石打倒的不會再變成滾石' },
+    kun: { what: '地面每次震動，{fuseRing} 顆巨大滾石向四面滾出，輾過一路上的敵人', limit: '一顆最多輾過 {fuseRockHits} 名；被滾石打倒的不會再變成滾石' },
+    xun: { what: '被風刃打倒的敵人化成巨大滾石滾出去，輾過一路上的敵人', limit: '一顆最多輾過 {fuseRockHits} 名；被滾石打倒的不會再變成滾石' },
+    kan: { what: '水波外緣捲起 {fuseRing} 顆巨大滾石，繞著你旋轉滾出，輾過一路上的敵人', limit: '一顆最多輾過 {fuseRockHits} 名；被滾石打倒的不會再變成滾石' },
+    gen: { what: '岩脊長度變成 {fuseLong} 倍，消失時整道崩成 {fuseRing} 顆巨大滾石，向兩側滾出', limit: '一顆最多輾過 {fuseRockHits} 名；被滾石打倒的不會再變成滾石' },
+    qian: { what: '劍氣不限穿透人數；被打倒的敵人化成巨大滾石滾出去，輾過一路上的敵人', limit: '一顆最多輾過 {fuseRockHits} 名；被滾石打倒的不會再變成滾石' },
     li: { what: '被火球打倒的敵人化成巨大滾石，從爆炸中心向外滾，輾過一路上的敵人', limit: '一顆最多輾過 {fuseRockHits} 名；被滾石打倒的不會再變成滾石' },
     dui: { what: '水澤消失時炸開，傷害 {%fuseBurst}；八顆巨大滾石向四面滾出，輾過一路上的敵人', limit: '一顆最多輾過 {fuseRockHits} 名；被滾石打倒的不會再變成滾石' } },
 };

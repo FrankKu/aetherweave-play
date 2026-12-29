@@ -301,9 +301,9 @@ function genCards() {
     for (const b of BRANCHES[s.key]) if (!s.br[b.id] && !(b.others && owned.length < 2)) pool.push({ type: 'branch', key: s.key, id: b.id, w: 1 }); // to 3, 5, 7
   }
   // A skill at full level and its artifact: that card is always there until it is taken, once a run.
-  const ripe = !state.fused && state.skills.find(s => s.lv >= tune.fuseLevel && fusionOf(state.art.key, s.key));
+  const ripe = state.fused ? [] : state.skills.filter(s => s.lv >= tune.fuseLevel && fusionOf(state.art.key, s.key)).slice(0, 2); // two at full level: both, to choose from
   const take = (list) => { let tot = list.reduce((a, c) => a + c.w, 0), r = rng() * tot; for (let i = 0; i < list.length; i++) { r -= list[i].w; if (r <= 0) return list.splice(i, 1)[0]; } return list.pop(); };
-  const out = ripe ? [{ type: 'fuse', key: ripe.key }] : [];
+  const out = ripe.map(s => ({ type: 'fuse', key: s.key }));
   if (owned.length === 1) { // the first level-up offers a second trigram twice: the first link comes soon
     const news = pool.filter(c => c.type === 'new');
     for (let i = 0; i < 2 && news.length; i++) { const c = take(news); out.push(c); pool.splice(pool.indexOf(pool.find(p => p.type === c.type && p.key === c.key)), 1); }
