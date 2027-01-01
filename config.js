@@ -22,6 +22,9 @@
     dodgeCharges: R(1, 1, 4, 1),            // GDD ch.02: one; 巽's 無形 adds xunDodgeUp
     dodgeRecharge: R(2.5, 0.5, 6, 0.1),     // s per charge
     traveler: R(1, 1, 2, 1),                // view only. 1: the man, 2: the woman; ?traveler=m or f in the address overrides it
+    travelerModel: R(1, 0, 1, 1),           // view only. 1: the woman as the modeled figure; 0: the older figure of parts
+    travelerCastEvery: R(0.8, 0, 3, 0.1),   // s between two casting gestures
+    travelerRunSpeed: R(5.2, 2, 10, 0.1),   // m/s at which her run was made; she steps faster or slower with the real speed
     // ---- The traveler's ribbon (view only). Style 1: as the concept; 2: wider and more vivid; 3: short ink tail
     ribbonStyle: R(1, 1, 3, 1),             // ?ribbon=1..3 in the address overrides it
     ribbonLen: R(1.9, 0.5, 4, 0.1),         // m

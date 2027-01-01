@@ -16,3 +16,11 @@
   tool: "esbuild 0.28.2, one plain script for play from a file"
   date: 2026-12-22
   ships: true
+- path: vendor/traveler-f.js
+  origin: code
+  tool: "tools/character-viewer/for-prototype.mjs: the woman traveler, built from code by Claude; the face inside it is projected from pictures made with Codex's image generator"
+  model: "claude-opus-5-6"
+  source: {product: "three.js addons and meshoptimizer, bundled", url: https://threejs.org}
+  licence: {id: MIT}
+  date: 2027-01-01
+  ships: true

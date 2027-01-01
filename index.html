@@ -24,6 +24,7 @@
 <canvas id="game"></canvas>
 <div id="turn"><div>請把手機轉成橫向遊玩</div><small></small></div>
 <script src="vendor/three.js"></script>
+<script src="vendor/traveler-f.js"></script>
 <script src="config.js"></script>
 <script>const CONFIG_BASE = Object.fromEntries(Object.entries(CONFIG).map(([k, c]) => [k, c && c.value])); // as written, before any panel</script>
 <script src="js/data.js"></script>
@@ -567,7 +568,8 @@ function renderWorld() {
   const list = [];
   const pf = p.hurt > 0 ? (Math.floor(t * 20) % 2 ? 0.8 : 0) : 0;
   list.push({ kind: tune.traveler === 2 ? 'playerF' : 'player', x: cx, z: cz, yaw: p.face, s: FIG_S, bob: p.dash > 0 ? 0.15 : Math.abs(Math.sin(t * 9)) * (p.moving ? 0.07 : 0.02), flash: pf, squash: p.dash > 0 ? 0.85 : 1,
-    tint: p.inv > 0 ? col('#bff0ff') : null, tintK: 0.6 });
+    tint: p.inv > 0 ? col('#bff0ff') : null, tintK: 0.6,
+    act: { moving: p.moving, dash: p.dash > 0 ? Math.atan2(p.dx, p.dz) : null, hurt: p.hurt, cast: state.castWait, speed: Math.hypot(p.x - p.px, p.z - p.pz) / STEP } });
   for (const e of state.enemies) {
     const tint = e.frozen > 0 ? col('#8fdcff') : e.burn > 0 ? col('#ff8a50') : e.slow > 0 ? col(TRIGRAMS.kan.hex) : null;
     let bob = 0, squash = 1;

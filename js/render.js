@@ -336,6 +336,37 @@ class Ribbon {
   }
 }
 
+// The woman as a modeled figure (src/characters/traveler-f): one mesh with a skeleton. She is built from code while the
+// title shows; until then, and if it fails, the figure of parts stands in. View only: she reads the entry's `act`.
+class Hero {
+  static start() {
+    if (!window.TRAVELER_F || CONFIG.travelerModel.value < 1) return;
+    TRAVELER_F.createCharacter({ detail: 'game', renderer: R3.renderer }).then((model) => { R3.hero = new Hero(model); }, (e) => { R3.heroFailed = String(e); console.warn('女旅人模型沒有建成，改用拼接角色：' + e); });
+  }
+  constructor(model) {
+    this.model = model; this.t = null; this.yaw = null; this.hurt = 0; this.cast = 0; this.castAt = -9; this.dashing = false; this.pace = 1;
+    model.group.traverse((o) => { if (o.isMesh) { Object.assign(o.material, R3.figMark); this.wash = o.material.uniforms.wash.value; } });
+    model.group.visible = false; R3.scene.add(model.group); model.play('待機');
+  }
+  draw(e, t) {
+    const g = this.model.group, a = e.act, dt = this.t === null || t < this.t ? 0 : Math.min(t - this.t, 0.1); if (t < this.t) this.castAt = -9; this.t = t; // a new run starts the clock again
+    const want = a && a.dash !== null ? a.dash : e.yaw || 0;
+    if (this.yaw === null || !a) this.yaw = want; // on show she simply stands as placed
+    const turn = Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw)); this.yaw += turn * (1 - Math.exp(-dt * 22));
+    if (a) {
+      this.model.play(a.moving ? '跑步' : '待機');
+      if (a.moving && a.dash === null) this.pace += (Math.min(Math.max(a.speed / tune.travelerRunSpeed, 0.5), 2) - this.pace) * (1 - Math.exp(-dt * 12));
+      if (a.dash !== null && !this.dashing) this.model.play('閃避');
+      else if (a.hurt > this.hurt + 0.05) this.model.play('受擊');
+      else if (a.cast > this.cast + 0.02 && a.dash === null && t - this.castAt > tune.travelerCastEvery) { this.model.play('施放'); this.castAt = t; } // skills go off far more often than an arm can follow
+      this.dashing = a.dash !== null; this.hurt = a.hurt; this.cast = a.cast;
+    } else this.model.play('待機');
+    g.position.set(e.x, 0, e.z); g.rotation.y = this.yaw; g.scale.setScalar((e.s || 1) * TRAVELER_F.scale / 1.25); g.visible = true;
+    if (e.flash) this.wash.set(1, 1, 1, e.flash * 0.8); else if (e.tint) this.wash.set(...e.tint.clone().convertLinearToSRGB().toArray(), (e.tintK || 0.35) * 0.55); else this.wash.w = 0;
+    this.model.update(dt, null, this.pace);
+  }
+}
+
 class InstPool { // one InstancedMesh, refilled every frame
   constructor(geo, mat, max, order = 0) {
     this.m = new THREE.InstancedMesh(geo, mat, max); this.m.frustumCulled = false; this.m.renderOrder = order;
@@ -416,6 +447,7 @@ function initRender(hudCanvas) {
   buildArena();
   buildFigures();
   buildEffects();
+  setTimeout(Hero.start, 200); // after the title is up
 }
 
 function buildArena() {
@@ -518,10 +550,13 @@ function drawFigures(list, t) {
   const byKind = {};
   for (const e of list) (byKind[e.kind] || (byKind[e.kind] = [])).push(e);
   R3.shadows.begin();
+  const hero = R3.hero, her = hero && (byKind.playerF || [])[0];
+  if (hero) { if (her) hero.draw(her, t); else hero.model.group.visible = false; }
   for (const kind in R3.batches) {
     const B = R3.batches[kind], arr = byKind[kind] || [], n = Math.min(arr.length, B.f.max);
-    for (const P of B.parts) P.mesh.count = n;
-    if (B.ribbons) B.ribbons.forEach((rb, i) => { if (i < n) rb.update(arr[i], B.f.ribbon, t); else rb.m.visible = false; });
+    const modeled = kind === 'playerF' && her; // the parts give way to the model, all but the ring of light at her feet
+    for (const P of B.parts) P.mesh.count = modeled && P.spec.g !== 'halo' ? 0 : n;
+    if (B.ribbons) B.ribbons.forEach((rb, i) => { if (i < n && !modeled) rb.update(arr[i], B.f.ribbon, t); else rb.m.visible = false; });
     for (let i = 0; i < n; i++) {
       const e = arr[i], s = e.s || 1, sq = e.squash || 1;
       _m.copy(trs(e.x, e.bob || 0, e.z, 0, e.yaw || 0, 0, s, s * sq, s));
